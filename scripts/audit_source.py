@@ -13,7 +13,7 @@ PATTERNS = {
     "machine path": re.compile(r"/Users/[A-Za-z0-9_.-]+/|/home/[A-Za-z0-9_.-]+/"),
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
 }
-FORBIDDEN = {".env", ".env.local", "runtime-key", "connection.json", "projects.json", "deployment-status.json", "diagnostic-report.json", "AGENT_HANDOFF.md"}
+FORBIDDEN = {".env", ".env.local", "runtime-key", "connection.json", "projects.json", "permissions.json", "Start.command", "deployment-status.json", "diagnostic-report.json", "AGENT_HANDOFF.md"}
 
 
 def main():

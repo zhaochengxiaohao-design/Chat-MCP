@@ -128,6 +128,7 @@ def main():
             shutil.copytree(license_folder, package_notices / metadata.stem)
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     shutil.copy2(ROOT / "docs/SETUP.zh-CN.md", resources / "使用说明.md")
+    shutil.copy2(ROOT / "docs/GEMINI.zh-CN.md", resources / "Gemini 接入说明.md")
     (notices / "Git-build.txt").write_text("Git " + GIT_VERSION + "\nSource: " + GIT_URL + "\nSHA256: " + GIT_SHA256 + "\nComplete corresponding source is included in this folder. Build flags and steps: scripts/build_macos.py in this project.\nNetwork transports, gettext, Perl, Python and Tcl/Tk helpers are disabled. The app invokes only read-only built-in commands.\n")
     # Re-sign every native component before calculating the installed payload ID.
     binaries = [p for p in runtime.rglob("*") if p.is_file() and not p.is_symlink() and native_file(p)]
@@ -135,14 +136,14 @@ def main():
         run(["/usr/bin/codesign", "--force", "--sign", "-", binary], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     hashes = {str(p.relative_to(runtime)): sha256(p) for p in sorted(runtime.rglob("*")) if p.is_file() and not p.is_symlink()}
     manifest = {"payload_id": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
-                "files": hashes, "version": "2.0.0", "architecture": "arm64",
+                "files": hashes, "version": "2.1.0", "architecture": "arm64",
                 "python": sys.version.split()[0], "mcp": importlib.metadata.version("mcp"),
                 "git": GIT_VERSION, "tunnel_client": subprocess.check_output([str(client), "--version"], text=True).strip()}
     (resources / "runtime-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     info = {"CFBundleDevelopmentRegion": "zh_CN", "CFBundleExecutable": "LocalFolders",
             "CFBundleIdentifier": "org.localfolders.ChatGPTLocalFolders", "CFBundleName": "ChatGPT 文件夹设置",
             "CFBundleDisplayName": "ChatGPT 文件夹设置", "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": "2.0.0", "CFBundleVersion": "3", "LSMinimumSystemVersion": "14.0",
+            "CFBundleShortVersionString": "2.1.0", "CFBundleVersion": "4", "LSMinimumSystemVersion": "14.0",
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "ChatGPT Local Folders contributors"}
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))

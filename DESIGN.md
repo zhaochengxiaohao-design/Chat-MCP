@@ -92,3 +92,7 @@ components:
 ## 独立版连接设置
 
 继续采用原生系统字号、语义颜色和单一主要动作。连接设置使用独立 sheet，分组显示 Tunnel ID、SecureField 运行密钥和官方获取链接；已保存的密钥不回显。程序数据和后台组件位于标准 Application Support，不展示开发者的安装目录。
+
+## Gemini 入口
+
+2.1 顶部以原生分段控件选择 ChatGPT 或 Gemini。两者共用文件夹列表，暂停按入口单独生效。Gemini 主要操作为“保存并准备 Gemini”“启用 Gemini 读取”或“查看 Gemini 接入步骤”。接入 sheet 显示软件内实际菜单路径、本机生成命令、复制和打开按钮。始终区分“本机组件已准备”与 Gemini 安装成功；不以 ChatGPT 的绿色连接状态装饰 Gemini 状态。沿用原应用文件名、bundle ID 和数据目录，保存已有配置。

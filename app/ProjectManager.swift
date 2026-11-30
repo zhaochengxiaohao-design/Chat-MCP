@@ -30,6 +30,16 @@ struct BackendReply: Decodable, Sendable {
     let message: String?
     let chatgpt_setup: ChatGPTSetup?
     let connection_settings: ConnectionSettings?
+    let gemini: GeminiState?
+}
+
+struct GeminiState: Decodable, Sendable {
+    var prepared: Bool
+    var enabled: Bool
+    var directory: String
+    var command: String
+    var project_count: Int
+    static let empty = GeminiState(prepared: false, enabled: false, directory: "", command: "", project_count: 0)
 }
 
 struct ChatGPTSetup: Decodable, Sendable {
@@ -133,6 +143,11 @@ enum Backend {
     @Published var setup = ChatGPTSetup.unknown
     @Published var connectionSettings = ConnectionSettings.empty
     @Published var setupSheet = false
+    @Published var geminiSheet = false
+    @Published var gemini = GeminiState.empty
+    @Published var provider = UserDefaults.standard.string(forKey: "folder-provider") ?? "ChatGPT" {
+        didSet { UserDefaults.standard.set(provider, forKey: "folder-provider"); error = nil; notice = "" }
+    }
     var revision = ""
     private var connectionWarning = false
     var dirty: Bool { projects != saved }
@@ -145,12 +160,12 @@ enum Backend {
             return
         }
         var input: Data?
-        if action == "apply" || action == "save-and-start" {
+        if action == "apply" || action == "save-and-start" || action == "save-gemini" {
             input = try? JSONEncoder().encode(SavePayload(revision: revision, projects: projects))
         }
         busy = true
         if !refreshOnly { error = nil; notice = ""; connectionWarning = false }
-        operation = ["snapshot": "正在检查…", "apply": "正在保存…", "save-and-start": "正在保存并连接…", "start": "正在连接…", "stop": "正在暂停读取…"][action] ?? "正在处理…"
+        operation = ["snapshot": "正在检查…", "apply": "正在保存…", "save-and-start": "正在保存并连接…", "start": "正在连接…", "stop": "正在暂停读取…", "save-gemini": "正在保存并准备 Gemini…", "prepare-gemini": "正在准备 Gemini…", "pause-gemini": "正在暂停 Gemini 读取…"][action] ?? "正在处理…"
         let body = input
         Task {
             do {
@@ -159,19 +174,26 @@ enum Backend {
                     if let state = reply.connection { connection = state }
                     if let state = reply.chatgpt_setup { setup = state }
                     if let state = reply.connection_settings { connectionSettings = state }
-                    if (action == "apply" || action == "save-and-start" || (action == "snapshot" && !refreshOnly)),
+                    if let state = reply.gemini { gemini = state }
+                    if (action == "apply" || action == "save-and-start" || action == "save-gemini" || (action == "snapshot" && !refreshOnly)),
                        let entries = reply.projects, let version = reply.revision {
                         projects = entries; saved = entries; revision = version; loaded = true
                     }
-                    if action == "apply" || action == "save-and-start" {
+                    if action == "apply" || action == "save-and-start" || action == "save-gemini" {
                         notice = projects.isEmpty ? "列表已清空，读取已暂停。电脑里的文件没有删除。" : "文件夹设置已保存。"
                     } else if action == "stop" {
                         notice = "读取已暂停，保存的文件夹仍会保留。"
                     } else if action == "start" {
                         notice = connection.connected ? "本机连接正常。" : "已开始连接，请稍等。"
                     }
+                    if action == "save-gemini" || action == "prepare-gemini" {
+                        notice = projects.isEmpty ? "文件夹已清空，Gemini 读取已暂停。" : "本机已准备好，请按步骤在 Gemini 中添加。"
+                        geminiSheet = !projects.isEmpty
+                    } else if action == "pause-gemini" {
+                        notice = "Gemini 读取已暂停；已打开的会话也会停止读取。"
+                    }
                     if action == "save-and-start" && !connectionSettings.configured { setupSheet = true }
-                    if let warning = reply.message {
+                    if let warning = reply.message, !(provider == "Gemini" && warning.hasPrefix("文件夹设置已读取，但连接状态无法确认")) {
                         error = warning; connectionWarning = true
                     } else if refreshOnly && connectionWarning && connection.known {
                         error = nil; connectionWarning = false
@@ -215,7 +237,7 @@ enum Backend {
             projects.append(ProjectEntry(id: "project-" + UUID().uuidString.prefix(8).lowercased(), name: canonical.lastPathComponent, root: canonical.path, exclude: []))
         }
         error = nil
-        notice = duplicates == urls.count ? "已经选过这个文件夹，不用重复添加。" : "已加入列表。点击“保存并连接”生效。"
+        notice = duplicates == urls.count ? "已经选过这个文件夹，不用重复添加。" : "已加入列表，保存后生效。"
     }
 
     func chooseFolders() {
@@ -400,12 +422,53 @@ struct ConnectionSheet: View {
     }
 }
 
+struct GeminiSheet: View {
+    @ObservedObject var model: ManagerModel
+    @Environment(\.dismiss) var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("连接你的 Gemini 软件").font(.system(size: 22, weight: .semibold))
+            Text("使用 Mac 版 Gemini 的“本地 MCP”。不需要 API 密钥。")
+                .font(.system(size: 13)).foregroundStyle(.secondary)
+            Text("1. 在 Gemini 打开设置 → 个性化智能服务 → 关联的应用，点击“管理”，再点“自定义”。")
+            Text("2. 选择“本地 MCP”，名称填“本机文件夹”，将下方内容粘贴到“命令”。")
+            Text(model.gemini.command).font(.system(size: 12, design: .monospaced))
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Button("复制连接命令") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(model.gemini.command, forType: .string)
+                    model.notice = "连接命令已复制。"
+                }.disabled(!model.gemini.prepared)
+                Button("打开 Gemini") {
+                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.GeminiMacOS") {
+                        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                    }
+                }
+            }
+            Text("3. 点击 Next 完成添加。默认先关闭全文件访问；如果提示无法启动，请打开下方说明，按实际错误处理 Gemini 的权限。")
+            Button("打开 Gemini 接入说明") {
+                if let url = Bundle.main.url(forResource: "Gemini 接入说明", withExtension: "md") { NSWorkspace.shared.open(url) }
+            }
+            Button("在访达显示连接组件") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: model.gemini.directory)])
+            }.disabled(!model.gemini.prepared)
+            Text("组件仅提供只读工具。Gemini 的全文件访问会扩大该进程的系统权限，需要你自行确认；程序不会自动开启。添加成功后，回到 Gemini 新对话，请它列出本机文件夹。")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack { Spacer(); Button("完成") { dismiss() }.keyboardShortcut(.defaultAction) }
+        }.font(.system(size: 13)).padding(24).frame(width: 560)
+    }
+}
+
 struct ManagerView: View {
     @StateObject private var model = ManagerModel.shared
     private let timer = Timer.publish(every: 12, on: .main, in: .common).autoconnect()
 
     var statusTitle: String {
         if !model.loaded { return "正在打开设置…" }
+        if model.provider == "Gemini" { return model.gemini.enabled ? "Gemini 本机组件已准备" : "Gemini 读取已暂停" }
         if !model.connection.known { return "暂时无法检查连接" }
         if !model.connectionSettings.configured { return "还需要设置连接" }
         if model.connection.connected { return "本机连接正常" }
@@ -414,6 +477,11 @@ struct ManagerView: View {
 
     var primaryTitle: String {
         if !model.loaded { return "重新打开设置" }
+        if model.provider == "Gemini" {
+            if model.projects.isEmpty && !model.dirty { return "选择文件夹" }
+            if model.dirty { return model.projects.isEmpty ? "保存更改" : "保存并准备 Gemini" }
+            return model.gemini.enabled ? "查看 Gemini 接入步骤" : "启用 Gemini 读取"
+        }
         if !model.connection.known { return "重新检查" }
         if model.projects.isEmpty && !model.dirty { return "选择文件夹" }
         if model.dirty { return model.projects.isEmpty ? "保存更改" : "保存并连接" }
@@ -422,7 +490,7 @@ struct ManagerView: View {
     }
 
     var primaryDisabled: Bool {
-        model.busy || (model.loaded && model.connection.known && !model.dirty && model.connection.running && !model.projects.isEmpty)
+        model.busy || (model.provider == "ChatGPT" && model.loaded && model.connection.known && !model.dirty && model.connection.running && !model.projects.isEmpty)
     }
 
     var friendlyError: String {
@@ -452,6 +520,7 @@ struct ManagerView: View {
     }
 
     var nextStep: String {
+        if model.provider == "Gemini" { return model.gemini.enabled ? "还需在 Gemini 软件中添加；本机准备完成不代表已连接。" : "保存文件夹后，按步骤连接 Gemini 软件。" }
         if !model.connectionSettings.configured { return "首次使用：打开“连接设置”，填写自己的连接信息。" }
         if model.setup.verified { return "回到 ChatGPT，选择“本机文件夹”后读取文件。" }
         if model.setup.known && model.setup.plugin_created { return "文件夹设置好后，还需要在 ChatGPT 中试读一次文件。" }
@@ -461,11 +530,16 @@ struct ManagerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("选择 ChatGPT 可以读取的文件夹")
+                Text("选择 AI 可以读取的文件夹")
                     .font(.system(size: 24, weight: .semibold))
                 Text("先选择，再保存。电脑里的文件不会被修改或删除。")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
             }.padding(.bottom, 2)
+
+            Picker("使用的软件", selection: $model.provider) {
+                Text("ChatGPT").tag("ChatGPT")
+                Text("Gemini").tag("Gemini")
+            }.pickerStyle(.segmented).frame(width: 260).disabled(model.busy)
 
             HStack {
                 Text("已选择 \(model.projects.count) 个文件夹")
@@ -484,7 +558,7 @@ struct ManagerView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if model.projects.isEmpty {
                     ContentUnavailableView("还没有选择文件夹", systemImage: "folder.badge.plus",
-                                           description: Text("只选择你愿意让 ChatGPT 读取的内容。"))
+                                           description: Text("只选择你愿意让 AI 读取的内容。"))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(model.projects) { entry in
@@ -501,7 +575,7 @@ struct ManagerView: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
             .frame(minHeight: 140).disabled(model.busy)
 
-            Text("所选文件夹及其子文件夹中的内容，读取时会发送给 ChatGPT。")
+            Text("两个软件共用这份文件夹列表。读取的内容会发送给已启用的 ChatGPT 或 Gemini。")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
 
             HStack(spacing: 12) {
@@ -518,15 +592,15 @@ struct ManagerView: View {
             Divider()
 
             HStack(spacing: 12) {
-                Label(statusTitle, systemImage: model.connection.connected ? "checkmark.circle.fill" : "circle")
+                Label(statusTitle, systemImage: model.provider == "ChatGPT" && model.connection.connected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(model.connection.connected ? Color.green : Color.primary)
+                    .foregroundStyle(model.provider == "ChatGPT" && model.connection.connected ? Color.green : Color.primary)
                 Spacer()
-                if model.connection.running {
-                    Button("暂停读取") { model.perform("stop") }.disabled(model.busy)
+                if model.provider == "Gemini" ? model.gemini.enabled : model.connection.running {
+                    Button("暂停读取") { model.perform(model.provider == "Gemini" ? "pause-gemini" : "stop") }.disabled(model.busy)
                 }
             }
-            if model.connection.running && !model.connection.connected {
+            if model.provider == "ChatGPT" && model.connection.running && !model.connection.connected {
                 Text("请保持电脑联网，程序会自动重试。")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
@@ -534,7 +608,9 @@ struct ManagerView: View {
                 Text(nextStep).font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("连接设置…") { model.setupSheet = true }.disabled(model.busy)
+                if model.provider == "ChatGPT" {
+                    Button("连接设置…") { model.setupSheet = true }.disabled(model.busy)
+                }
             }
             DisclosureGroup("更多选项", isExpanded: $model.detailsExpanded) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -542,11 +618,11 @@ struct ManagerView: View {
                         Button("输入文件夹位置…") { model.manualPath = true }
                         Button("重新检查") { model.perform("snapshot", refreshOnly: model.loaded) }
                     }.disabled(model.busy || !model.loaded)
-                    HStack(spacing: 16) {
+                    if model.provider == "ChatGPT" { HStack(spacing: 16) {
                         checkpoint("程序运行", ok: model.connection.live)
                         checkpoint("准备完成", ok: model.connection.ready)
                         checkpoint("服务通信", ok: model.connection.polling)
-                    }
+                    } }
                     Text("关闭窗口后连接仍会保留。需要停用时，点击“暂停读取”。")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                     if let details = model.error {
@@ -576,6 +652,7 @@ struct ManagerView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .background(WindowGuard(model: model).frame(width: 0, height: 0))
         .sheet(isPresented: $model.setupSheet) { ConnectionSheet(model: model) }
+        .sheet(isPresented: $model.geminiSheet) { GeminiSheet(model: model) }
         .sheet(isPresented: $model.manualPath) { ManualPathSheet(model: model) }
         .fileImporter(isPresented: $model.folderPicker, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
             switch result {
@@ -593,6 +670,13 @@ struct ManagerView: View {
 
     func primaryAction() {
         if !model.loaded { model.perform("snapshot"); return }
+        if model.provider == "Gemini" {
+            if model.projects.isEmpty && !model.dirty { model.chooseFolders() }
+            else if model.dirty { model.perform("save-gemini") }
+            else if model.gemini.enabled { model.geminiSheet = true }
+            else { model.perform("prepare-gemini") }
+            return
+        }
         if !model.connection.known { model.perform("snapshot", refreshOnly: true); return }
         if model.projects.isEmpty && !model.dirty { model.chooseFolders(); return }
         if model.dirty {

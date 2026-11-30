@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 GIT_EXECUTABLE = "git"
 MAX_FILE = 1024 * 1024
 MAX_OUTPUT = 60000
@@ -295,11 +295,12 @@ def page(items, offset=0, limit=100):
 
 
 class Service:
-    def __init__(self, config):
+    def __init__(self, config, *, data=None):
         if os.name != "posix":
             raise Denied("This hardened release requires macOS/Linux")
         config = Path(config).resolve(strict=True)
-        data = json.loads(config.read_text(encoding="utf-8"))
+        if data is None:
+            data = json.loads(config.read_text(encoding="utf-8"))
         self.projects = {}
         for item in data["projects"]:
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", item["id"]) or item["id"] in self.projects:

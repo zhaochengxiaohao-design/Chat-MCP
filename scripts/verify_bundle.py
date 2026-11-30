@@ -10,16 +10,22 @@ from pathlib import Path
 import secrets
 import subprocess
 import tempfile
+import time
 
 
-async def check_service(agent, config, expected):
+async def check_service(agent, config, expected, *, launcher=False):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
-    params = StdioServerParameters(command=str(agent), args=["serve", "--config", str(config)],
+    params = StdioServerParameters(command="/bin/sh" if launcher else str(agent), args=[str(agent)] if launcher else ["serve", "--config", str(config)],
                                    env={"PATH": "/nonexistent", "HOME": str(Path.home())})
+    started = time.monotonic()
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
+            if launcher:
+                elapsed = time.monotonic() - started
+                assert elapsed < 4, ("Gemini handshake exceeds host deadline", elapsed)
+                print(f"Gemini frozen handshake: {elapsed:.3f}s")
             tools = (await session.list_tools()).tools
             assert len(tools) == 13
             assert all(tool.annotations.readOnlyHint and not tool.annotations.destructiveHint for tool in tools)
@@ -44,6 +50,13 @@ async def check_service(agent, config, expected):
                     assert expected in json.dumps(data), result.model_dump()
             denied = await session.call_tool("read_file", {"project": "fixture", "path": "../outside.txt"})
             assert denied.isError
+            original = config.read_bytes()
+            config.write_text(json.dumps({"enabled": False, "projects": []}))
+            paused = await session.call_tool("read_file", {"project": "fixture", "path": "README.md"})
+            assert paused.isError
+            config.write_bytes(original)
+            resumed = await session.call_tool("read_file", {"project": "fixture", "path": "README.md"})
+            assert not resumed.isError
 
 
 def main():
@@ -96,8 +109,16 @@ def main():
         (project / "README.md").write_text("hello " + marker + "\n")
         config = base / "projects.json"
         config.write_text(json.dumps({"projects": [{"id": "fixture", "name": "Fixture", "root": str(project)}]}))
+        config.chmod(0o600)
         asyncio.run(check_service(agent, config, marker))
-    print("Bundle passed: signature, payload hashes, native dependencies, empty first launch, 13 frozen MCP tools, path denial; no Python or Git on PATH.")
+        payload = json.dumps({"revision": snapshot["revision"], "projects": json.loads(config.read_text())["projects"]})
+        prepared = subprocess.run([str(agent), "save-gemini", "--data-dir", str(data)], input=payload, capture_output=True, text=True, env=env, timeout=45, check=True)
+        gemini = json.loads(prepared.stdout)["gemini"]
+        assert gemini["enabled"]
+        exported = Path(gemini["directory"])
+        assert not list(exported.rglob("runtime-key")) and not list(exported.rglob("tunnel-client"))
+        asyncio.run(check_service(exported / "Start.command", exported / "permissions.json", marker, launcher=True))
+    print("Bundle passed: signature, payload hashes, native dependencies, empty first launch, 13 frozen MCP tools for both hosts, pause/resume in open sessions, path denial; no Python or Git on PATH.")
 
 
 if __name__ == "__main__":

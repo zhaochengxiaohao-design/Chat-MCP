@@ -72,6 +72,8 @@ class Manager:
             raise ManagerError("运行目录不能是符号链接。")
         self.engine = Path(engine_dir) if engine_dir else Path(sys.executable).resolve().parent
         self.client = self.engine / "bin/tunnel-client"
+        from .gemini import GeminiProfile
+        self.gemini = GeminiProfile(self.root / "Gemini", self.engine)
         with self.locked():
             for path, default in ((self.config, {"projects": []}), (self.settings, {})):
                 if not path.exists():
@@ -221,6 +223,7 @@ class Manager:
                                           "configured": bool(has_key and TUNNEL_PATTERN.fullmatch(settings.get("tunnel_id", "")))},
                   "chatgpt_setup": {"known": True, "plugin_created": settings.get("plugin_created") is True,
                                     "verified": settings.get("verified") is True}}
+        result["gemini"] = self.gemini.state()
         try:
             result["connection"] = self.connection()
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
@@ -256,18 +259,26 @@ class Manager:
         if code:
             raise ManagerError("文件夹已保存，但连接尚未完成。" + error)
 
-    def apply(self, payload, connect=False):
+    def apply(self, payload, connect=False, gemini_only=False):
         if not isinstance(payload, dict):
             raise ManagerError("保存请求格式不正确。")
         _, revision = self.load()
         if payload.get("revision") != revision:
             raise ManagerError("设置已被其他程序修改。请放弃更改并重新读取。")
         projects = self.normalize(payload.get("projects"))
-        was_running = self.connection()["running"]
-        self.stop()
+        settings = self.connection_settings()
+        has_chatgpt = bool(settings.get("tunnel_id"))
+        was_running = self.connection()["running"] if not gemini_only or has_chatgpt else False
+        if not gemini_only or has_chatgpt:
+            self.stop()
         if self.load()[1] != revision:
             raise ManagerError("停止连接期间设置被其他程序修改，请重新读取。")
+        gemini = self.gemini.state()
+        if gemini["prepared"]:
+            self.gemini.sync([], enabled=False)
         atomic_write(self.config, (json.dumps({"projects": projects}, ensure_ascii=False, indent=2) + "\n").encode())
+        if gemini["prepared"]:
+            self.gemini.sync(projects, enabled=gemini["enabled"] and bool(projects))
         if projects and (was_running or connect):
             try:
                 self.start()
