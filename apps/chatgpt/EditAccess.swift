@@ -28,12 +28,12 @@ struct EditRequest: Decodable, Identifiable {
 }
 
 struct EditState: Decodable {
-    let mode: EditMode
+    let modes: [String: EditMode]
     let active: Bool
     let pending: [EditRequest]
-    var writable_count: Int?
+    var writable_projects: [String]?
     var needs_restart: Bool?
-    static let empty = EditState(mode: .ask, active: false, pending: [])
+    static let empty = EditState(modes: [:], active: false, pending: [])
 }
 
 struct EditPreview: Decodable {
@@ -64,7 +64,7 @@ private func actionTitle(_ action: String?) -> String {
 
 extension ChatGPTModel {
     func editAction(_ action: String, fields: [String: String] = [:]) {
-        guard !requestsBusy else { return }
+        guard !busy else { return }
         busy = true
         editingAccess = true
         operation = "正在处理修改请求…"
@@ -81,13 +81,12 @@ extension ChatGPTModel {
                 let reply = try JSONDecoder().decode(EditReply.self, from: result.data)
                 var state = reply.edits
                 state.needs_restart = editState.needs_restart
-                let hadPending = !editState.pending.isEmpty
                 editState = state
                 if let review = reply.review {
                     preview = review.status == "pending" ? review : nil
                     if preview == nil { reviewMessage = review.message }
                 } else if action == "edit-mode" {
-                    notice = "已切换到“\(state.mode.title)”。" + (hadPending ? "原先待批准的请求已取消。" : "")
+                    notice = "文件夹的修改权限已保存。"
                     preview = nil
                 }
             } catch {
@@ -96,17 +95,19 @@ extension ChatGPTModel {
         }
     }
 
-    func chooseMode(_ mode: EditMode) {
-        guard mode != editState.mode, !requestsBusy else { return }
+    func chooseMode(_ mode: EditMode, folder: ProjectEntry) {
+        let previous = editState.modes[folder.id] ?? .ask
+        guard mode != previous, !busy, saved.contains(folder) else { return }
         if mode == .full {
             let alert = NSAlert()
-            alert.messageText = "允许直接修改所选文件夹？"
-            alert.informativeText = "ChatGPT 将能直接新建、改写和删除其中支持的文本文件，每次操作前都不会再向这台 Mac 请求批准。你可以随时切回“请求批准”。"
+            alert.messageText = "允许直接修改「\(folder.name)」？"
+            alert.informativeText = "\(folder.root)\n\nChatGPT 可直接新建、修改和删除这个文件夹中支持的文本文件。"
             alert.addButton(withTitle: "取消")
             alert.addButton(withTitle: "启用完全访问")
             guard alert.runModal() == .alertSecondButtonReturn else { return }
         }
-        editAction("edit-mode", fields: ["mode": mode.rawValue, "previous": editState.mode.rawValue])
+        editAction("edit-mode", fields: ["project": folder.id, "mode": mode.rawValue, "previous": previous.rawValue,
+                                         "revision": revision])
     }
 
     func decide(_ decision: String, for review: EditPreview) {
@@ -115,29 +116,40 @@ extension ChatGPTModel {
     }
 }
 
-struct EditControls: View {
+struct FolderEditMode: View {
+    @ObservedObject var model: ChatGPTModel
+    let entry: ProjectEntry
+    var mode: EditMode { model.editState.modes[entry.id] ?? .ask }
+    var protected: Bool { model.editState.active && model.saved.contains(entry) && model.editState.writable_projects?.contains(entry.id) == false }
+
+    var body: some View {
+        if protected {
+            Text("仅读取").font(.caption).foregroundStyle(.secondary).frame(width: 106)
+                .help("该文件夹属于受保护的位置。")
+        } else {
+            Picker("「\(entry.name)」的修改权限", selection: Binding(get: { mode }, set: { model.chooseMode($0, folder: entry) })) {
+                ForEach(EditMode.allCases) { option in Text(option.title).tag(option) }
+            }
+            .pickerStyle(.menu).labelsHidden().frame(width: 106)
+            .help(model.saved.contains(entry) ? mode.hint : "保存文件夹后可调整权限。")
+            .disabled(model.busy || !model.saved.contains(entry))
+        }
+    }
+}
+
+struct EditRequestsButton: View {
     @ObservedObject var model: ChatGPTModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                Text("修改文件时").font(.system(size: 13, weight: .medium))
-                Picker("修改批准方式", selection: Binding(get: { model.editState.mode }, set: model.chooseMode)) {
-                    ForEach(EditMode.allCases) { mode in Text(mode.title).tag(mode) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 300)
-                .disabled(model.requestsBusy || !model.loaded)
+                Text("每个文件夹的修改权限可单独设置。").font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
                 Button(model.editState.pending.isEmpty ? "查看修改请求…" : "查看 \(model.editState.pending.count) 条待批准修改…") {
                     model.preview = nil
                     model.reviewMessage = ""
                     model.reviewSheet = true
-                }.disabled(model.requestsBusy || !model.loaded)
-            }
-            Text(model.editState.mode.hint).font(.system(size: 12)).foregroundStyle(.secondary)
-            if model.editState.active && model.editState.writable_count == 0 {
-                Text("当前文件夹受保护，仅可读取。需要修改时，请选择具体的资料文件夹。")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                }.disabled(model.busy || !model.loaded)
             }
             if !model.reviewSheet && !model.reviewMessage.isEmpty {
                 Text(model.reviewMessage).font(.system(size: 12)).foregroundStyle(.secondary)

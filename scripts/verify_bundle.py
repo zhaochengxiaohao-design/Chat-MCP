@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import os
+import plistlib
 import re
 from pathlib import Path
 import secrets
@@ -96,14 +97,16 @@ async def check_edits(session, agent, config):
     local("edit-review", {**review, "decision": "approve", "review_token": preview["review_token"]})
     assert (await call("get_change_status", {"request_id": request["request_id"]}))["status"] == "applied"
     assert target.read_text() == "first"
-    local("edit-mode", {"mode": "auto", "previous": "ask"})
+    revision = hashlib.sha256(config.read_bytes()).hexdigest()
+    folder = {"project": "fixture", "revision": revision}
+    local("edit-mode", {**folder, "mode": "auto", "previous": "ask"})
     sha = (await call("read_file", {"project": "fixture", "path": target.name}))["sha256"]
     result = await call("request_file_change", {**request, "request_id": "bundle-auto", "action": "replace",
                                                 "expected_sha256": sha, "old_text": "first", "new_text": "second"})
     assert result["status"] == "applied" and target.read_text() == "second"
     code = {**request, "request_id": "bundle-code", "path": "another.py"}
     assert (await call("request_file_change", code))["status"] == "pending" and not (root / code["path"]).exists()
-    local("edit-mode", {"mode": "full", "previous": "auto"})
+    local("edit-mode", {**folder, "mode": "full", "previous": "auto"})
     assert (await call("get_change_status", {"request_id": code["request_id"]}))["status"] == "cancelled"
     sha = (await call("read_file", {"project": "fixture", "path": target.name}))["sha256"]
     result = await call("request_file_change", {**request, "request_id": "bundle-delete", "action": "delete",
@@ -141,6 +144,9 @@ def main():
                 dependency = line.strip().split(" (", 1)[0]
                 assert dependency.startswith(("/usr/lib/", "/System/Library/", "@")), (path, dependency)
     provider = manifest["provider"]
+    if provider == "chatgpt":
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        assert (runtime.parent / info["CFBundleIconFile"]).read_bytes().startswith(b"icns")
     from PyInstaller.archive.readers import CArchiveReader
     modules = CArchiveReader(str(runtime / "LocalFoldersAgent")).open_embedded_archive("PYZ.pyz").toc
     other = "gemini" if provider == "chatgpt" else "chatgpt"

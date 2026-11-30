@@ -96,7 +96,7 @@ struct GeminiConnectionSheet: View {
 struct GeminiView: View {
     @StateObject private var model = GeminiModel()
     var body: some View {
-        FolderScreen(model: model, status: { GeminiStatus(model: model) }, diagnostics: { EmptyView() })
+        FolderScreen(model: model, status: { GeminiStatus(model: model) }, diagnostics: { EmptyView() }, accessory: { _ in EmptyView() })
             .sheet(isPresented: $model.setupSheet) { GeminiConnectionSheet(model: model) }
     }
 }

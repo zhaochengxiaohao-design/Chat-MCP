@@ -31,11 +31,13 @@ class EditTests(unittest.TestCase):
         self.store.enable()
         self.request_id = "intent-001"
 
-    def save_config(self):
-        atomic_write(self.store.config, json.dumps({"projects": [self.entry]}).encode())
+    def save_config(self, *entries):
+        atomic_write(self.store.config, json.dumps({"projects": [self.entry, *entries]}).encode())
 
-    def mode(self, mode):
-        self.store.set_mode(mode, self.store.local_snapshot()["mode"])
+    def mode(self, mode, project="sample"):
+        previous = self.store.local_snapshot()["modes"][project]
+        revision = hashlib.sha256(self.store.config.read_bytes()).hexdigest()
+        self.store.set_mode(project, mode, previous, revision)
 
     def submit(self, action="create", path="note.md", old="", new="hello\n", request_id=None):
         expected = "" if action == "create" else hashlib.sha256(
@@ -186,7 +188,8 @@ class EditTests(unittest.TestCase):
         for path in self.store.requests.iterdir():
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         with self.assertRaises(Denied):
-            self.store.set_mode("full", "auto")
+            revision = hashlib.sha256(self.store.config.read_bytes()).hexdigest()
+            self.store.set_mode("sample", "full", "auto", revision)
         file = self.project / "protected.md"
         file.write_text("protected")
         file.chmod(0o444)
@@ -221,3 +224,47 @@ class EditTests(unittest.TestCase):
             self.store.review(self.request_id, "approve", token)
         self.assertEqual((self.project / "note.md").read_text(), "hello\n")
         self.assertEqual(self.store.status(self.request_id)["status"], "unknown")
+
+    def test_folder_modes_are_independent_and_new_folders_default_to_ask(self):
+        notes, code = self.base / "notes", self.base / "code"
+        notes.mkdir()
+        code.mkdir()
+        self.save_config({"id": "notes", "root": str(notes)}, {"id": "code", "root": str(code)})
+        self.store.enable()
+        self.mode("auto", "notes")
+        self.submit()
+        self.store.submit("code-pending", "code", "example.py", "create", new_text="text")
+        self.mode("full", "code")
+        self.assertEqual(self.store.status("code-pending")["status"], "cancelled")
+        self.assertEqual(self.store.status(self.request_id)["status"], "pending")
+        for folder, path in (("notes", "note.md"), ("code", "example.py")):
+            result = self.store.submit("write-" + folder, folder, path, "create", new_text="text")
+            self.assertEqual(result["status"], "applied")
+        self.assertFalse((self.project / "note.md").exists())
+
+    def test_child_policy_applies_even_when_parent_has_full_access(self):
+        child = self.project / "Notes"
+        child.mkdir()
+        self.save_config({"id": "child", "root": str(child)})
+        self.store.enable()
+        self.mode("full")
+        for path in ("Notes/change.txt", "notes/change.txt"):
+            with self.assertRaisesRegex(Denied, "另一个已选文件夹"):
+                self.submit(path=path)
+        result = self.store.submit("child-edit", "child", "change.txt", "create", new_text="text")
+        self.assertEqual(result["status"], "pending")
+        self.assertFalse((child / "change.txt").exists())
+
+    def test_legacy_mode_migrates_only_existing_folders(self):
+        revision = hashlib.sha256(self.store.config.read_bytes()).hexdigest()
+        previous = {"mode": "auto", "revision": revision, "roots": {}}
+        atomic_write(self.store.policy, json.dumps(previous).encode())
+        self.assertEqual(self.store.local_snapshot()["modes"], {"sample": "auto"})
+        self.store.pause()
+        new_folder = self.base / "new"
+        new_folder.mkdir()
+        self.save_config({"id": "new", "root": str(new_folder)})
+        self.store.enable()
+        self.assertEqual(self.store.local_snapshot()["modes"], {"sample": "auto", "new": "ask"})
+        with self.assertRaises(Denied):
+            self.store.set_mode("sample", "full", "auto", revision)

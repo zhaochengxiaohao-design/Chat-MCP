@@ -2,6 +2,8 @@
 
 两个原生应用入口位于 `apps/chatgpt/App.swift` 和 `apps/gemini/App.swift`。共用 `apps/shared/FolderUI.swift` 处理文件夹列表、原生选择器、保存冲突、后台组件安装、错误与窗口行为；各入口只持有自己的连接状态与操作。
 
+ChatGPT 的文件夹行显示各自的批准方式。Swift 界面只通过本机控制器保存权限。服务在修改请求提交及执行时核对文件夹和权限，具体代码位于 `src/local_folders/chatgpt/edits.py`。ChatGPT 的应用图标由 `scripts/draw_chatgpt_icon.swift` 绘制，构建时生成多尺寸 `.icns`。
+
 Python 控制器和 CLI 同样分包。ChatGPT 使用 FastMCP 和隧道客户端；Gemini 的服务只使用标准库 stdio 适配器。两者共用 reader、storage、live_service，避免复制文件安全逻辑。共享层不导入任何平台控制器。
 
 ## 环境

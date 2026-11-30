@@ -128,7 +128,7 @@ class Manager(FolderStore):
         try:
             result["edits"] = self.edits.local_snapshot()
         except (OSError, ValueError) as error:
-            result["edits"] = {"mode": "ask", "active": False, "pending": []}
+            result["edits"] = {"modes": {}, "active": False, "pending": []}
             result["message"] = "无法读取修改权限，请检查本机修改记录：" + redact(error)
         try:
             result["connection"] = self.connection()

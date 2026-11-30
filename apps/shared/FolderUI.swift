@@ -139,7 +139,7 @@ enum Backend {
                 let reply = result.reply
                 if reply.ok {
                     updateState(result.data)
-                    if (saving || (action == "snapshot" && !refreshOnly)),
+                    if (saving || (action == "snapshot" && (!refreshOnly || !dirty))),
                        let entries = reply.projects, let version = reply.revision {
                         projects = entries; saved = entries; revision = version; loaded = true
                     }
@@ -236,8 +236,9 @@ struct RemoveFolderButton: NSViewRepresentable {
     }
 }
 
-struct ProjectRow: View {
+struct ProjectRow<Accessory: View>: View {
     let entry: ProjectEntry
+    let accessory: Accessory
     let remove: () -> Void
     var exists: Bool { FileManager.default.fileExists(atPath: entry.root) }
     var body: some View {
@@ -252,6 +253,7 @@ struct ProjectRow: View {
                     .lineLimit(1).truncationMode(.middle).help(entry.root)
             }
             Spacer(minLength: 8)
+            accessory
             RemoveFolderButton(name: entry.name, action: remove).frame(width: 60, height: 28)
         }
         .padding(.vertical, 8)
@@ -305,10 +307,11 @@ struct ManualPathSheet: View {
     }
 }
 
-struct FolderScreen<Status: View, Diagnostics: View>: View {
+struct FolderScreen<Status: View, Diagnostics: View, Accessory: View>: View {
     @ObservedObject var model: FolderModel
     let status: () -> Status
     let diagnostics: () -> Diagnostics
+    let accessory: (ProjectEntry) -> Accessory
     private let timer = Timer.publish(every: 12, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -335,7 +338,7 @@ struct FolderScreen<Status: View, Diagnostics: View>: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(model.projects) { entry in
-                        ProjectRow(entry: entry) {
+                        ProjectRow(entry: entry, accessory: accessory(entry)) {
                             model.projects.removeAll { $0.id == entry.id }
                             model.error = nil; model.notice = "已从列表移除，保存后生效。电脑里的文件不会删除。"
                         }
@@ -402,7 +405,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
-        NSApplication.shared.applicationIconImage = NSImage(systemSymbolName: "folder.badge.gearshape", accessibilityDescription: AppIdentity.name)
+        if Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") == nil {
+            NSApplication.shared.applicationIconImage = NSImage(systemSymbolName: "folder.badge.gearshape", accessibilityDescription: AppIdentity.name)
+        }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

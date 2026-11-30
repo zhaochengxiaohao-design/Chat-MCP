@@ -41,7 +41,7 @@ def main():
                     if args.action == "configure":
                         manager.configure(payload)
                     elif args.action == "edit-mode":
-                        manager.edits.set_mode(payload.get("mode"), payload.get("previous"))
+                        manager.edits.set_mode(payload.get("project"), payload.get("mode"), payload.get("previous"), payload.get("revision"))
                     elif args.action == "edit-review":
                         review = manager.edits.review(payload.get("request_id"), payload.get("decision"), payload.get("review_token"))
                     else:

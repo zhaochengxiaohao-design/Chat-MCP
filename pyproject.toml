@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chat-mcp-local-folders"
-version = "3.1.0"
+version = "3.2.0"
 description = "Independent ChatGPT and Gemini Mac folder tools with a shared read-only core"
 requires-python = ">=3.12"
 dependencies = []

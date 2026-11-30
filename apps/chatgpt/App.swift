@@ -55,7 +55,6 @@ struct ChatGPTSnapshot: Decodable {
     @Published var preview: EditPreview?
     @Published var reviewMessage = ""
     @Published var editingAccess = false
-    var requestsBusy: Bool { busy || editingAccess }
     override var windowTitle: String { "选择 ChatGPT 可以访问的文件夹" }
     override var windowHint: String { "保存文件夹后，可以在 Chat 中读取文件或提出修改。" }
     override var pauseTitle: String { "暂停访问" }
@@ -115,13 +114,13 @@ struct ChatGPTStatus: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            EditControls(model: model)
+            EditRequestsButton(model: model)
             Divider()
             HStack {
                 Label(title, systemImage: model.connection.connected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(model.connection.connected ? Color.green : Color.primary)
                 Spacer()
-                if model.running { Button(model.pauseTitle) { model.perform("stop") }.disabled(model.requestsBusy) }
+                if model.running { Button(model.pauseTitle) { model.perform("stop") }.disabled(model.busy) }
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(model.setup.verified ? "在 ChatGPT 输入 @，选择“本机文件夹”使用。" : "首次使用需在 ChatGPT 添加自己的“本机文件夹”插件。")
@@ -142,7 +141,8 @@ struct ChatGPTView: View {
                 checkpoint("准备完成", ok: model.connection.ready)
                 checkpoint("服务通信", ok: model.connection.polling)
             }
-        }).sheet(isPresented: $model.setupSheet) { ConnectionSheet(model: model) }
+        }, accessory: { FolderEditMode(model: model, entry: $0) })
+            .sheet(isPresented: $model.setupSheet) { ConnectionSheet(model: model) }
             .sheet(isPresented: $model.reviewSheet) { EditReviewSheet(model: model) }
     }
     func checkpoint(_ title: String, ok: Bool) -> some View {
