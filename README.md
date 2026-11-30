@@ -14,7 +14,7 @@
 
 在程序顶部选择“Gemini”，添加资料文件夹，点击“保存并准备 Gemini”或“启用 Gemini 读取”。按弹出的步骤，在 Mac 版 Gemini 的“自定义 → 本地 MCP”中添加连接。Gemini 连接不使用 OpenAI 账户、隧道或 API 密钥，也不导出 ChatGPT 密钥。
 
-需要 Gemini 软件自身提供本地 MCP 入口；不能用这条本地命令连接网页版、手机 App 或 Gemini CLI。首次接入、文件夹权限与启动问题见 [Gemini 软件接入说明](docs/GEMINI.zh-CN.md)。本机准备完成不代表 Gemini 已安装或能调用，必须实际试读验证。
+需要 Gemini 软件自身提供本地 MCP 入口；在已检查版本中由“任务”模式调用，首次需要在 Gemini 确认任务功能和条款。不能用这条本地命令连接网页版、手机 App 或 Gemini CLI。首次接入、文件夹权限与启动问题见 [Gemini 软件接入说明](docs/GEMINI.zh-CN.md)。本机准备完成不代表 Gemini 已安装或能调用，必须实际试读验证。
 
 ### ChatGPT
 

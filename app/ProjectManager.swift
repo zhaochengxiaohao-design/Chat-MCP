@@ -428,7 +428,7 @@ struct GeminiSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("连接你的 Gemini 软件").font(.system(size: 22, weight: .semibold))
-            Text("使用 Mac 版 Gemini 的“本地 MCP”。不需要 API 密钥。")
+            Text("使用 Mac 版 Gemini 的“本地 MCP”，由 Gemini 的任务模式调用。不需要 API 密钥。")
                 .font(.system(size: 13)).foregroundStyle(.secondary)
             Text("1. 在 Gemini 打开设置 → 个性化智能服务 → 关联的应用，点击“管理”，再点“自定义”。")
             Text("2. 选择“本地 MCP”，名称填“本机文件夹”，将下方内容粘贴到“命令”。")
@@ -448,7 +448,7 @@ struct GeminiSheet: View {
                     }
                 }
             }
-            Text("3. 点击 Next 完成添加。默认先关闭全文件访问；如果提示无法启动，请打开下方说明，按实际错误处理 Gemini 的权限。")
+            Text("3. 点击 Next 完成添加。在 Gemini 输入 @ 选择“本机文件夹”；首次使用需按软件提示确认任务功能和条款。如果无法启动，请查看下方说明。")
             Button("打开 Gemini 接入说明") {
                 if let url = Bundle.main.url(forResource: "Gemini 接入说明", withExtension: "md") { NSWorkspace.shared.open(url) }
             }
