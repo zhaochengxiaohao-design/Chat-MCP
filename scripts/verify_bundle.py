@@ -144,9 +144,13 @@ def main():
                 dependency = line.strip().split(" (", 1)[0]
                 assert dependency.startswith(("/usr/lib/", "/System/Library/", "@")), (path, dependency)
     provider = manifest["provider"]
-    if provider == "chatgpt":
-        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-        assert (runtime.parent / info["CFBundleIconFile"]).read_bytes().startswith(b"icns")
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    icon = runtime.parent / info["CFBundleIconFile"]
+    with tempfile.TemporaryDirectory(prefix="local-folders-icon-") as temporary:
+        iconset = Path(temporary) / "Verified.iconset"
+        subprocess.run(["/usr/bin/iconutil", "-c", "iconset", "-o", str(iconset), str(icon)], check=True)
+        for name in ("icon_16x16.png", "icon_128x128.png", "icon_512x512@2x.png"):
+            assert (iconset / name).is_file(), f"Missing app icon representation: {name}"
     from PyInstaller.archive.readers import CArchiveReader
     modules = CArchiveReader(str(runtime / "LocalFoldersAgent")).open_embedded_archive("PYZ.pyz").toc
     other = "gemini" if provider == "chatgpt" else "chatgpt"

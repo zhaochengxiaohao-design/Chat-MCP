@@ -405,9 +405,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
-        if Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") == nil {
-            NSApplication.shared.applicationIconImage = NSImage(systemSymbolName: "folder.badge.gearshape", accessibilityDescription: AppIdentity.name)
-        }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

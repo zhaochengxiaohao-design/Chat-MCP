@@ -15,7 +15,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 CHATGPT_VERSION = "3.2.0"
-GEMINI_VERSION = "3.0.0"
+GEMINI_VERSION = "3.0.1"
 PROVIDERS = {
     "chatgpt": {"name": "ChatGPT 文件夹设置", "bundle_id": "org.localfolders.ChatGPTLocalFolders", "support": "ChatGPTLocalFolders", "archive": "ChatGPT-Folders-macOS-arm64.zip", "guide": "SETUP.zh-CN.md"},
     "gemini": {"name": "Gemini 文件夹设置", "bundle_id": "org.localfolders.GeminiLocalFolders", "support": "GeminiLocalFolders", "archive": "Gemini-Folders-macOS-arm64.zip", "guide": "GEMINI.zh-CN.md"},
@@ -165,17 +165,16 @@ def main():
     info = {"CFBundleDevelopmentRegion": "zh_CN", "CFBundleExecutable": "LocalFolders",
             "CFBundleIdentifier": identity["bundle_id"], "CFBundleName": identity["name"],
             "CFBundleDisplayName": identity["name"], "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": version, "CFBundleVersion": "7" if client else "5", "LSMinimumSystemVersion": "14.0",
+            "CFBundleShortVersionString": version, "CFBundleVersion": "7" if client else "6", "LSMinimumSystemVersion": "14.0",
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "ChatGPT Local Folders contributors"}
     cache = work / "swift-module-cache"
     cache.mkdir(exist_ok=True)
-    if provider == "chatgpt":
-        iconset = work / "ChatGPTFolders.iconset"
-        icon = resources / "ChatGPTFolders.icns"
-        run(["/usr/bin/xcrun", "swift", "-module-cache-path", cache, ROOT / "scripts/draw_chatgpt_icon.swift", iconset])
-        run(["/usr/bin/iconutil", "-c", "icns", "-o", icon, iconset])
-        info["CFBundleIconFile"] = icon.name
+    iconset = work / "AppIcon.iconset"
+    icon = resources / "AppIcon.icns"
+    run(["/usr/bin/xcrun", "swift", "-module-cache-path", cache, ROOT / "scripts/draw_folder_icon.swift", provider, iconset])
+    run(["/usr/bin/iconutil", "-c", "icns", "-o", icon, iconset])
+    info["CFBundleIconFile"] = icon.name
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", "-swift-version", "5", "-O",
          "-target", "arm64-apple-macosx14.0", "-module-cache-path", cache,

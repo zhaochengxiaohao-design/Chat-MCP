@@ -14,7 +14,7 @@
 在 Releases 选择自己需要的安装包：
 
 - `ChatGPT-Folders-macOS-arm64.zip`：打开 ChatGPT 文件夹设置，选择文件夹，配置自己的隧道后连接。见 [ChatGPT 首次配置](docs/SETUP.zh-CN.md)。
-- `Gemini-Folders-macOS-arm64.zip`：从 [v3.0.0](../../releases/tag/v3.0.0) 下载 Gemini，选择文件夹并启用，复制本机生成的命令到 Gemini 软件。无需 API 密钥。见 [Gemini 接入说明](docs/GEMINI.zh-CN.md)。
+- `Gemini-Folders-macOS-arm64.zip`：从 [gemini-v3.0.1](../../releases/tag/gemini-v3.0.1) 下载 Gemini，选择文件夹并启用，复制本机生成的命令到 Gemini 软件。无需 API 密钥。见 [Gemini 接入说明](docs/GEMINI.zh-CN.md)。
 
 Gemini 在已检查的 Mac 版本中通过任务模式调用本地 MCP，首次需在软件中确认任务功能、Google 条款和所需权限。这个入口不等同于网页版、手机 App 或 Gemini CLI。
 
