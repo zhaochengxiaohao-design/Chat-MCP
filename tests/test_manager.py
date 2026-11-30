@@ -96,6 +96,12 @@ class ManagerTests(unittest.TestCase):
              patch.object(self.manager, "health", return_value={"result": "ok", "control_plane_poll": {"ok": True, "value": 1}}):
             self.assertFalse(self.manager.connection()["connected"])
 
+    def test_edit_store_failure_does_not_block_stopping_the_tunnel(self):
+        with patch.object(self.manager.edits, "pause", side_effect=OSError("unavailable")), \
+             patch.object(self.manager, "stop_tunnel") as stop, self.assertRaises(OSError):
+            self.manager.stop()
+        stop.assert_called_once()
+
     def test_symlinked_config_or_key_is_rejected(self):
         target = self.base / "target"
         target.write_text("secret")

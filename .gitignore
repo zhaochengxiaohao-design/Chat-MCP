@@ -16,6 +16,7 @@ runtime-key
 connection.json
 projects.json
 permissions.json
+changes/
 Start.command
 runtime/
 *.log

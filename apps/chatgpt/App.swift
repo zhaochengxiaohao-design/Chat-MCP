@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
- enum AppIdentity {
+enum AppIdentity {
     static let name = "ChatGPT 文件夹设置"
     static let provider = "ChatGPT"
     static let supportDirectory = "ChatGPTLocalFolders"
@@ -42,6 +42,7 @@ struct ChatGPTSnapshot: Decodable {
     let connection: ConnectionState?
     let connection_settings: ConnectionSettings?
     let chatgpt_setup: ChatGPTSetup?
+    let edits: EditState?
 }
 
 @MainActor final class ChatGPTModel: FolderModel {
@@ -49,6 +50,20 @@ struct ChatGPTSnapshot: Decodable {
     @Published var connectionSettings = ConnectionSettings.empty
     @Published var setup = ChatGPTSetup.unknown
     @Published var setupSheet = false
+    @Published var editState = EditState.empty
+    @Published var reviewSheet = false
+    @Published var preview: EditPreview?
+    @Published var reviewMessage = ""
+    @Published var editingAccess = false
+    var requestsBusy: Bool { busy || editingAccess }
+    override var windowTitle: String { "选择 ChatGPT 可以访问的文件夹" }
+    override var windowHint: String { "保存文件夹后，可以在 Chat 中读取文件或提出修改。" }
+    override var pauseTitle: String { "暂停访问" }
+    override var accessName: String { "访问" }
+    var needsEditStart: Bool { running && (editState.needs_restart == true || !editState.active) }
+    override var disableWhileRunning: Bool { !needsEditStart }
+    override var runningActionTitle: String { needsEditStart ? "启用文件修改" : "已保存" }
+    override func activate() { if needsEditStart { perform("start") } }
     override var running: Bool { connection.running }
     override var startTitle: String { "开始连接" }
     override var primaryTitle: String {
@@ -62,9 +77,13 @@ struct ChatGPTSnapshot: Decodable {
     }
     override func updateState(_ data: Data) {
         guard let state = try? JSONDecoder().decode(ChatGPTSnapshot.self, from: data) else { return }
-        if let value = state.connection { connection = value }
+        if let value = state.connection {
+            connection = value
+            if value.connected && notice == "已开始连接，请稍等。" { notice = "" }
+        }
         if let value = state.connection_settings { connectionSettings = value }
         if let value = state.chatgpt_setup { setup = value }
+        if let value = state.edits { editState = value }
     }
     override func completed(_ action: String) {
         if action == "save-and-start" && !projects.isEmpty && !connectionSettings.configured { setupSheet = true }
@@ -92,15 +111,17 @@ struct ChatGPTStatus: View {
         if !model.connectionSettings.configured { return "还需要设置连接" }
         if !model.connection.known { return "暂时无法检查连接" }
         if model.connection.connected { return "本机连接正常" }
-        return model.connection.running ? "正在连接…" : "读取已暂停"
+        return model.connection.running ? "正在连接…" : "访问已暂停"
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            EditControls(model: model)
+            Divider()
             HStack {
                 Label(title, systemImage: model.connection.connected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(model.connection.connected ? Color.green : Color.primary)
                 Spacer()
-                if model.running { Button("暂停读取") { model.perform("stop") }.disabled(model.busy) }
+                if model.running { Button(model.pauseTitle) { model.perform("stop") }.disabled(model.requestsBusy) }
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(model.setup.verified ? "在 ChatGPT 输入 @，选择“本机文件夹”使用。" : "首次使用需在 ChatGPT 添加自己的“本机文件夹”插件。")
@@ -122,6 +143,7 @@ struct ChatGPTView: View {
                 checkpoint("服务通信", ok: model.connection.polling)
             }
         }).sheet(isPresented: $model.setupSheet) { ConnectionSheet(model: model) }
+            .sheet(isPresented: $model.reviewSheet) { EditReviewSheet(model: model) }
     }
     func checkpoint(_ title: String, ok: Bool) -> some View {
         Label(title, systemImage: ok ? "checkmark.circle.fill" : "circle").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -131,7 +153,7 @@ struct ChatGPTView: View {
 @main struct ChatGPTFoldersApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
-        WindowGroup(AppIdentity.name) { ChatGPTView() }.defaultSize(width: 740, height: 620).windowResizability(.contentMinSize)
+        WindowGroup(AppIdentity.name) { ChatGPTView() }.defaultSize(width: 740, height: 710).windowResizability(.contentMinSize)
             .commands { CommandGroup(replacing: .newItem) {}; CommandGroup(replacing: .appSettings) {} }
     }
 }

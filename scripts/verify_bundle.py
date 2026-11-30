@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -27,8 +28,9 @@ async def check_service(agent, config, expected, *, launcher=False):
                 assert elapsed < 4, ("Gemini handshake exceeds host deadline", elapsed)
                 print(f"Gemini frozen handshake: {elapsed:.3f}s")
             tools = (await session.list_tools()).tools
-            assert len(tools) == 13
-            assert all(tool.annotations.readOnlyHint and not tool.annotations.destructiveHint for tool in tools)
+            catalog = {tool.name: tool.annotations for tool in tools}
+            assert len(catalog) == (13 if launcher else 15)
+            assert all(a.readOnlyHint and not a.destructiveHint for name, a in catalog.items() if name != "request_file_change")
             calls = [
                 ("list_projects", {}), ("get_project_tree", {"project": "fixture"}),
                 ("read_file", {"project": "fixture", "path": "README.md"}),
@@ -57,6 +59,59 @@ async def check_service(agent, config, expected, *, launcher=False):
             config.write_bytes(original)
             resumed = await session.call_tool("read_file", {"project": "fixture", "path": "README.md"})
             assert not resumed.isError
+            if not launcher:
+                assert catalog["request_file_change"].readOnlyHint is False and catalog["request_file_change"].destructiveHint
+                await check_edits(session, agent, config)
+
+
+async def check_edits(session, agent, config):
+    # Model the tunnel controller's post-connect state for the private fixture.
+    # Both sides of review below are the actual frozen entry points.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from local_folders.chatgpt.edits import EditStore
+    store = EditStore(config)
+    root = Path(json.loads(config.read_text())["projects"][0]["root"])
+    target = root / "verified.txt"
+    request = {"request_id": "bundle-ask", "project": "fixture", "path": target.name, "action": "create", "new_text": "first"}
+
+    def local(action, payload):
+        result = subprocess.run([str(agent), action, "--data-dir", str(config.parent)], input=json.dumps(payload),
+                                text=True, capture_output=True, timeout=20, check=True, env={"PATH": "/nonexistent"})
+        return json.loads(result.stdout)
+
+    async def call(name, args):
+        result = await session.call_tool(name, args)
+        assert not result.isError, (name, result)
+        if result.structuredContent is not None:
+            return result.structuredContent
+        return json.loads(next(part.text for part in result.content if part.type == "text"))
+
+    assert (await session.call_tool("request_file_change", request)).isError
+    store.enable()
+    result = await call("request_file_change", request)
+    assert result["status"] == "pending" and not target.exists()
+    review = {"request_id": request["request_id"], "decision": "preview"}
+    preview = local("edit-review", review)["review"]
+    assert preview["after"] == "first"
+    local("edit-review", {**review, "decision": "approve", "review_token": preview["review_token"]})
+    assert (await call("get_change_status", {"request_id": request["request_id"]}))["status"] == "applied"
+    assert target.read_text() == "first"
+    local("edit-mode", {"mode": "auto", "previous": "ask"})
+    sha = (await call("read_file", {"project": "fixture", "path": target.name}))["sha256"]
+    result = await call("request_file_change", {**request, "request_id": "bundle-auto", "action": "replace",
+                                                "expected_sha256": sha, "old_text": "first", "new_text": "second"})
+    assert result["status"] == "applied" and target.read_text() == "second"
+    code = {**request, "request_id": "bundle-code", "path": "another.py"}
+    assert (await call("request_file_change", code))["status"] == "pending" and not (root / code["path"]).exists()
+    local("edit-mode", {"mode": "full", "previous": "auto"})
+    assert (await call("get_change_status", {"request_id": code["request_id"]}))["status"] == "cancelled"
+    sha = (await call("read_file", {"project": "fixture", "path": target.name}))["sha256"]
+    result = await call("request_file_change", {**request, "request_id": "bundle-delete", "action": "delete",
+                                                "expected_sha256": sha, "new_text": ""})
+    assert result["status"] == "applied" and not target.exists()
+    assert (await session.call_tool("request_file_change", {**request, "request_id": "bundle-denied", "path": "../bad.txt"})).isError
+    store.pause()
+    assert (await session.call_tool("request_file_change", request)).isError
 
 
 def main():
@@ -96,7 +151,7 @@ def main():
     env = {"PATH": "/nonexistent", "HOME": str(Path.home()), "LANG": "en_US.UTF-8"}
     agent = runtime / "LocalFoldersAgent"
     with tempfile.TemporaryDirectory(prefix="local-folders-check-") as temporary:
-        base = Path(temporary)
+        base = Path(temporary).resolve()
         data = base / "settings"
         reply = subprocess.run([str(agent), "snapshot", "--data-dir", str(data)], capture_output=True, text=True, env=env, timeout=30, check=True)
         snapshot = json.loads(reply.stdout)
@@ -120,7 +175,7 @@ def main():
             subprocess.run([str(git), *command], cwd=project, env=git_env, capture_output=True, check=True)
         marker = secrets.token_hex(12)
         (project / "README.md").write_text("hello " + marker + "\n")
-        config = base / "projects.json"
+        config = data / "projects.json" if provider == "chatgpt" else base / "projects.json"
         config.write_text(json.dumps({"projects": [{"id": "fixture", "name": "Fixture", "root": str(project)}]}))
         config.chmod(0o600)
         if provider == "chatgpt":
@@ -138,7 +193,7 @@ def main():
             assert not list(data.rglob("runtime-key")) and not list(data.rglob("tunnel-client"))
             asyncio.run(check_service(data / "Start.command", data / "permissions.json", marker, launcher=True))
 
-    print("Bundle passed: signature, payload hashes, native dependencies, empty first launch, 13 frozen MCP tools, provider isolation, pause/resume in open sessions, path denial; no Python or Git on PATH.")
+    print(f"{provider} bundle passed signature, payload, native dependencies, provider isolation and all frozen tools, including live permission checks, without Python or Git on PATH.")
 
 
 if __name__ == "__main__":

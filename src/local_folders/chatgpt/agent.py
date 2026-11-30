@@ -11,7 +11,8 @@ from local_folders.storage import ManagerError, redact
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["snapshot", "apply", "save-and-start", "configure", "start", "stop", "serve"])
+    parser.add_argument("action", choices=["snapshot", "apply", "save-and-start", "configure", "start", "stop",
+                                           "edit-list", "edit-mode", "edit-review", "serve"])
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--config", type=Path)
     args = parser.parse_args()
@@ -27,22 +28,32 @@ def main():
     try:
         manager = Manager(args.data_dir)
         warning = None
-        if args.action != "snapshot":
+        review = None
+        if args.action not in ("snapshot", "edit-list"):
             with manager.locked():
-                if args.action in ("apply", "save-and-start", "configure"):
+                if args.action in ("apply", "save-and-start", "configure", "edit-mode", "edit-review"):
                     raw = sys.stdin.buffer.read(1_000_001)
                     if len(raw) > 1_000_000:
                         raise ManagerError("设置内容过大。")
                     payload = json.loads(raw)
+                    if not isinstance(payload, dict):
+                        raise ManagerError("无效的设置请求。")
                     if args.action == "configure":
                         manager.configure(payload)
+                    elif args.action == "edit-mode":
+                        manager.edits.set_mode(payload.get("mode"), payload.get("previous"))
+                    elif args.action == "edit-review":
+                        review = manager.edits.review(payload.get("request_id"), payload.get("decision"), payload.get("review_token"))
                     else:
                         warning = manager.apply(payload, connect=args.action == "save-and-start")
                 elif args.action == "start":
                     manager.start()
                 else:
                     manager.stop()
-        result = manager.snapshot()
+        if args.action in ("edit-list", "edit-mode", "edit-review"):
+            result = {"ok": True, "edits": manager.edits.local_snapshot(), "review": review}
+        else:
+            result = manager.snapshot()
         if warning:
             result["message"] = warning
         print(json.dumps(result, ensure_ascii=False))

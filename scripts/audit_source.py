@@ -24,7 +24,7 @@ def main():
         path = ROOT / relative
         if not path.is_file():
             continue
-        if path.name in FORBIDDEN or path.suffix in {".log", ".pem", ".key", ".p12", ".pfx"}:
+        if "changes" in path.parts or path.name in FORBIDDEN or path.suffix in {".log", ".pem", ".key", ".p12", ".pfx"}:
             issues.append((relative, "private runtime file"))
             continue
         try:

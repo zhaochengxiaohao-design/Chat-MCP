@@ -101,6 +101,10 @@ enum Backend {
     var disableWhileRunning: Bool { true }
     var runningActionTitle: String { "已保存" }
     var startTitle: String { "启用读取" }
+    var windowTitle: String { "选择 \(AppIdentity.provider) 可以读取的文件夹" }
+    var windowHint: String { "先选择，再保存。电脑里的文件不会被修改或删除。" }
+    var pauseTitle: String { "暂停读取" }
+    var accessName: String { "读取" }
 
     func updateState(_ data: Data) {}
     func completed(_ action: String) {}
@@ -128,7 +132,7 @@ enum Backend {
         busy = true
         if !refreshOnly { error = nil; notice = "" }
         operation = ["snapshot": "正在检查…", "apply": "正在保存…", "save-and-start": "正在保存并启用…",
-                     "start": "正在启用读取…", "stop": "正在暂停读取…"][action] ?? "正在处理…"
+                     "start": "正在启用\(accessName)…", "stop": "正在暂停\(accessName)…"][action] ?? "正在处理…"
         Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) { try Backend.run(action, input: input) }.value
@@ -139,9 +143,9 @@ enum Backend {
                        let entries = reply.projects, let version = reply.revision {
                         projects = entries; saved = entries; revision = version; loaded = true
                     }
-                    if saving { notice = projects.isEmpty ? "列表已清空，读取已暂停。电脑里的文件没有删除。" : "文件夹设置已保存。" }
-                    else if action == "stop" { notice = "读取已暂停，保存的文件夹仍会保留。" }
-                    else if action == "start" { notice = "本机读取已启用。" }
+                    if saving { notice = projects.isEmpty ? "列表已清空，\(accessName)已暂停。电脑里的文件没有删除。" : "文件夹设置已保存。" }
+                    else if action == "stop" { notice = "\(accessName)已暂停，保存的文件夹仍会保留。" }
+                    else if action == "start" { notice = "本机\(accessName)已启用。" }
                     if let message = reply.message { error = message }
                     else if refreshOnly { error = nil }
                     completed(action)
@@ -310,8 +314,8 @@ struct FolderScreen<Status: View, Diagnostics: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("选择 \(AppIdentity.provider) 可以读取的文件夹").font(.system(size: 24, weight: .semibold))
-                Text("先选择，再保存。电脑里的文件不会被修改或删除。").font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(model.windowTitle).font(.system(size: 24, weight: .semibold))
+                Text(model.windowHint).font(.system(size: 13)).foregroundStyle(.secondary)
             }.padding(.bottom, 2)
             HStack {
                 Text("已选择 \(model.projects.count) 个文件夹").font(.system(size: 13, weight: .medium))
@@ -360,7 +364,7 @@ struct FolderScreen<Status: View, Diagnostics: View>: View {
                         Button("重新检查") { model.perform("snapshot", refreshOnly: model.loaded) }
                     }.disabled(model.busy || !model.loaded)
                     diagnostics()
-                    Text("关闭窗口不会暂停读取。需要停用时，点击“暂停读取”。").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text("关闭窗口不会暂停\(model.accessName)。需要停用时，点击“\(model.pauseTitle)”。").font(.system(size: 12)).foregroundStyle(.secondary)
                     if let details = model.error {
                         Text(details).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(4).textSelection(.enabled).help(details)
                         Button("复制详细信息") {

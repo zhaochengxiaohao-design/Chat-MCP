@@ -36,7 +36,7 @@ Gemini 的 Start.command 直接指向它自己的稳定 Engine，不再额外复
 
 ## 验证与发布
 
-`verify_bundle.py` 校验签名、payload 哈希、Mach-O 依赖、最低系统版本、外部路径和冻结模块隔离；在没有 Python/Git 的 PATH 下调用 13 个工具，检查越界、长连接暂停与恢复。Gemini 握手要求小于 4 秒。测试仅用临时样例与空设置，不读取真实账户配置。
+`verify_bundle.py` 校验签名、payload 哈希、Mach-O 依赖、最低系统版本、外部路径和冻结模块隔离。在没有 Python/Git 的 PATH 下，它会调用所有工具，检查越界、长连接暂停与恢复。ChatGPT 成品另用临时文件夹实测三档写入与本机 CLI 的审批闭环。Gemini 握手要求小于 4 秒。
 
 发布前还需检查两款原生窗口、真实 ChatGPT/Gemini 宿主调用、独立配置修改不互相影响，以及源码、安装包和嵌入 Python 字节码的隐私扫描。SDK 或健康状态不代替宿主验收。
 

@@ -10,6 +10,7 @@ import tempfile
 import time
 
 from ..storage import FolderStore, ManagerError, atomic_write, read_private, redact
+from .edits import EditStore
 
 ALIAS = "chatgpt-local-folders"
 TUNNEL_PATTERN = re.compile(r"tunnel_[0-9a-fA-F]{32}\Z")
@@ -24,6 +25,8 @@ class Manager(FolderStore):
         self.settings = self.root / "connection.json"
         self.key_file = self.root / "runtime-key"
         self.client = self.engine / "bin/tunnel-client"
+        self.edits = EditStore(self.config)
+        self.engine_marker = self.runtime / "connected-engine"
         with self.locked():
             if not self.settings.exists():
                 atomic_write(self.settings, b'{}\n')
@@ -123,14 +126,32 @@ class Manager(FolderStore):
                   "chatgpt_setup": {"known": True, "plugin_created": settings.get("plugin_created") is True,
                                     "verified": settings.get("verified") is True}}
         try:
+            result["edits"] = self.edits.local_snapshot()
+        except (OSError, ValueError) as error:
+            result["edits"] = {"mode": "ask", "active": False, "pending": []}
+            result["message"] = "无法读取修改权限，请检查本机修改记录：" + redact(error)
+        try:
             result["connection"] = self.connection()
+            result["edits"]["needs_restart"] = result["connection"]["running"] and not self.current_engine()
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
             result["connection"] = {"known": False, "running": False, "connected": False, "mode": "unknown",
                                     "live": False, "ready": False, "polling": False, "pid": None}
             result["message"] = "文件夹设置已读取，但连接状态无法确认：" + redact(error)
         return result
 
+    def current_engine(self):
+        try:
+            return read_private(self.engine_marker, 8192).decode() == str(self.engine)
+        except FileNotFoundError:
+            return False
+
     def stop(self):
+        try:
+            self.edits.pause()
+        finally:
+            self.stop_tunnel()
+
+    def stop_tunnel(self):
         if self.managed().get("process_running"):
             code, _, error = self.client_json(["runtimes", "stop", ALIAS], timeout=20)
             if code or self.managed().get("process_running"):
@@ -143,7 +164,8 @@ class Manager(FolderStore):
         if not TUNNEL_PATTERN.fullmatch(tunnel_id):
             raise ManagerError("请先打开“连接设置”，填写 Tunnel ID 和运行密钥。")
         key = self.runtime_key()
-        if self.connection()["running"]:
+        if self.connection()["running"] and self.current_engine():
+            self.edits.enable()
             return
         self.stop()
         env = self.environment()
@@ -156,6 +178,8 @@ class Manager(FolderStore):
         ], env=env, timeout=55)
         if code:
             raise ManagerError("文件夹已保存，但连接尚未完成。" + error)
+        atomic_write(self.engine_marker, str(self.engine).encode())
+        self.edits.enable()
 
     def apply(self, payload, connect=False):
         projects, revision = self.validated_save(payload)
