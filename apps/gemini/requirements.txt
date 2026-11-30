@@ -1,0 +1,2 @@
+# Gemini service uses only the Python standard library.
+# The standalone application bundles Python and its read-only Git binary.

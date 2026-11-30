@@ -3,15 +3,19 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "chatgpt-local-folders"
-version = "2.1.0"
-description = "A native Mac folder selector with a private read-only MCP service"
+name = "chat-mcp-local-folders"
+version = "3.0.0"
+description = "Independent ChatGPT and Gemini Mac folder tools with a shared read-only core"
 requires-python = ">=3.12"
-dependencies = ["mcp==1.27.0", "pydantic==2.12.4", "pydantic-settings==2.12.0"]
+dependencies = []
 license = "MIT"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[project.optional-dependencies]
+chatgpt = ["mcp==1.27.0", "pydantic==2.12.4", "pydantic-settings==2.12.0"]
+
 [project.scripts]
-local-folders-agent = "local_folders.agent:main"
+chatgpt-folders-agent = "local_folders.chatgpt.agent:main"
+gemini-folders-agent = "local_folders.gemini.agent:main"

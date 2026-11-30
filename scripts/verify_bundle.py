@@ -85,6 +85,14 @@ def main():
             for line in output.splitlines()[1:]:
                 dependency = line.strip().split(" (", 1)[0]
                 assert dependency.startswith(("/usr/lib/", "/System/Library/", "@")), (path, dependency)
+    provider = manifest["provider"]
+    from PyInstaller.archive.readers import CArchiveReader
+    modules = CArchiveReader(str(runtime / "LocalFoldersAgent")).open_embedded_archive("PYZ.pyz").toc
+    other = "gemini" if provider == "chatgpt" else "chatgpt"
+    assert not any(name == "local_folders." + other or name.startswith("local_folders." + other + ".") for name in modules)
+    if provider == "gemini":
+        assert not (runtime / "bin/tunnel-client").exists()
+        assert not any(name.split(".")[0] in {"mcp", "pydantic", "anyio", "httpx", "cryptography"} for name in modules)
     env = {"PATH": "/nonexistent", "HOME": str(Path.home()), "LANG": "en_US.UTF-8"}
     agent = runtime / "LocalFoldersAgent"
     with tempfile.TemporaryDirectory(prefix="local-folders-check-") as temporary:
@@ -93,7 +101,12 @@ def main():
         reply = subprocess.run([str(agent), "snapshot", "--data-dir", str(data)], capture_output=True, text=True, env=env, timeout=30, check=True)
         snapshot = json.loads(reply.stdout)
         assert snapshot["ok"] and snapshot["projects"] == []
-        assert snapshot["connection_settings"] == {"tunnel_id": "", "key_configured": False, "configured": False}
+        if provider == "chatgpt":
+            assert snapshot["connection_settings"] == {"tunnel_id": "", "key_configured": False, "configured": False}
+            assert "gemini" not in snapshot
+        else:
+            assert "connection_settings" not in snapshot and "chatgpt_setup" not in snapshot
+            assert not snapshot["gemini"]["enabled"]
         project = base / "fixture"
         project.mkdir()
         (project / "README.md").write_text("hello\n")
@@ -110,15 +123,22 @@ def main():
         config = base / "projects.json"
         config.write_text(json.dumps({"projects": [{"id": "fixture", "name": "Fixture", "root": str(project)}]}))
         config.chmod(0o600)
-        asyncio.run(check_service(agent, config, marker))
-        payload = json.dumps({"revision": snapshot["revision"], "projects": json.loads(config.read_text())["projects"]})
-        prepared = subprocess.run([str(agent), "save-gemini", "--data-dir", str(data)], input=payload, capture_output=True, text=True, env=env, timeout=45, check=True)
-        gemini = json.loads(prepared.stdout)["gemini"]
-        assert gemini["enabled"]
-        exported = Path(gemini["directory"])
-        assert not list(exported.rglob("runtime-key")) and not list(exported.rglob("tunnel-client"))
-        asyncio.run(check_service(exported / "Start.command", exported / "permissions.json", marker, launcher=True))
-    print("Bundle passed: signature, payload hashes, native dependencies, empty first launch, 13 frozen MCP tools for both hosts, pause/resume in open sessions, path denial; no Python or Git on PATH.")
+        if provider == "chatgpt":
+            asyncio.run(check_service(agent, config, marker))
+        else:
+            # Simulate the native install into this app's own data directory.
+            import shutil
+            installed = data / "Engines" / manifest["payload_id"]
+            installed.parent.mkdir(mode=0o700)
+            shutil.copytree(runtime, installed, symlinks=True)
+            payload = json.dumps({"revision": snapshot["revision"], "projects": json.loads(config.read_text())["projects"]})
+            prepared = subprocess.run([str(installed / "LocalFoldersAgent"), "save-and-start", "--data-dir", str(data)], input=payload, capture_output=True, text=True, env=env, timeout=50, check=True)
+            gemini = json.loads(prepared.stdout)["gemini"]
+            assert gemini["enabled"]
+            assert not list(data.rglob("runtime-key")) and not list(data.rglob("tunnel-client"))
+            asyncio.run(check_service(data / "Start.command", data / "permissions.json", marker, launcher=True))
+
+    print("Bundle passed: signature, payload hashes, native dependencies, empty first launch, 13 frozen MCP tools, provider isolation, pause/resume in open sessions, path denial; no Python or Git on PATH.")
 
 
 if __name__ == "__main__":

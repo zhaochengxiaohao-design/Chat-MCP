@@ -1,5 +1,7 @@
-# ChatGPT Local Folders
+# Chat-MCP independent folder tools
 
-A native macOS utility for selecting local folders that a user can query from an authorized private ChatGPT MCP plugin or the native Gemini Mac app's local MCP entry. The app is read-only. It includes the service runtime and tunnel client. Configuration stays in Application Support and never in source control. Gemini exports only public runtime files and a separate permission mirror, without ChatGPT credentials. New ChatGPT users configure their own Tunnel ID and runtime key; Gemini needs no API key.
+Two independent native macOS utilities let users select folders for ChatGPT or the Gemini Mac app. Each utility has its own entry point, settings, allowed roots, runtime and pause controls. ChatGPT retains its existing bundle ID and data directory; Gemini uses a separate bundle ID and GeminiLocalFolders directory. Gemini ships no ChatGPT controller, MCP SDK, tunnel client or OpenAI credentials.
 
-Audience: nontechnical users. Keep everyday use to select folders, save and connect, pause. Advanced connection setup belongs in a separate sheet with links to official instructions.
+Common code handles native folder selection, safe storage and 13 read-only queries. It must not couple either provider's lifecycle or settings. Public distributions start empty and include their own runtime, independent of source folders.
+
+Audience: nontechnical users. Each window has one provider, one folder list and one primary action. No platform picker. First connection instructions remain separate from normal save, enable and pause operations. Never equate local readiness with a verified host call.

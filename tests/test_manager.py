@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from local_folders.manager import Manager, ManagerError, atomic_write
+from local_folders.chatgpt.manager import Manager
+from local_folders.storage import ManagerError, atomic_write
 
 
 class ManagerTests(unittest.TestCase):

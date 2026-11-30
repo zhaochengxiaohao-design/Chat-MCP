@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-VERSION = "2.1.0"
+VERSION = "3.0.0"
 GIT_EXECUTABLE = "git"
 MAX_FILE = 1024 * 1024
 MAX_OUTPUT = 60000

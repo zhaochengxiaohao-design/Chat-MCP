@@ -1,63 +1,69 @@
 # Chat-MCP · 本机文件夹
 
-让 ChatGPT 或 Mac 版 Gemini 按需读取你在 Mac 上选定的文件夹。原生界面负责选择文件夹、保存和暂停读取；MCP 服务提供 13 个只读工具。
+两个独立的 Mac 程序，让 ChatGPT 或 Gemini 按需只读查询你选定的本地文件夹。3.0 将原来的合并程序拆开：各自安装、各自配置、各自暂停，文件夹列表不再联动。
 
-2.1 独立版包含 Python 解释器、MCP SDK、隧道客户端和只用于内置查询的 Git。使用者不需要安装 Python、Homebrew、Git 或 Xcode，也不需要保留本项目源码。首次打开后，程序会将后台组件复制到自己的应用数据目录。
+| 程序 | 连接方式 | 包含的组件 | 配置位置 |
+| --- | --- | --- | --- |
+| ChatGPT 文件夹设置 | 用户自己的私有 MCP 隧道 | Python、MCP SDK、隧道客户端、内置 Git | `~/Library/Application Support/ChatGPTLocalFolders/` |
+| Gemini 文件夹设置 | Gemini Mac 软件的本地 MCP / 任务模式 | Python 标准库服务、内置 Git | `~/Library/Application Support/GeminiLocalFolders/` |
 
-这是独立的非官方工具。它通过 OpenAI Secure MCP Tunnel 连接用户自己的私有 ChatGPT 插件；不会自动替用户创建账户、隧道、密钥或插件。ChatGPT 的自定义 MCP 权限及平台隧道权限由 OpenAI 和所在工作区决定。
+两者都能独立运行，不需要源码、原安装项目目录、系统 Python、Homebrew、Git 或 Xcode。使用者可以只安装其中一个。Gemini 程序不包含 ChatGPT 控制器、MCP SDK、隧道客户端或 OpenAI 密钥。
 
-## 使用
+## 下载与使用
 
-在本仓库的 Releases 下载 `Chat-MCP-macOS-arm64.zip`，解压后打开其中的 `.app`。分享包默认没有任何人的连接设置或授权目录，每位使用者填写自己的信息。
+在 Releases 选择自己需要的安装包：
 
-### Gemini 软件
+- `ChatGPT-Folders-macOS-arm64.zip`：打开 ChatGPT 文件夹设置，选择文件夹，配置自己的隧道后连接。见 [ChatGPT 首次配置](docs/SETUP.zh-CN.md)。
+- `Gemini-Folders-macOS-arm64.zip`：打开 Gemini 文件夹设置，选择文件夹并启用，复制本机生成的命令到 Gemini 软件。无需 API 密钥。见 [Gemini 接入说明](docs/GEMINI.zh-CN.md)。
 
-在程序顶部选择“Gemini”，添加资料文件夹，点击“保存并准备 Gemini”或“启用 Gemini 读取”。按弹出的步骤，在 Mac 版 Gemini 的“自定义 → 本地 MCP”中添加连接。Gemini 连接不使用 OpenAI 账户、隧道或 API 密钥，也不导出 ChatGPT 密钥。
+Gemini 在已检查的 Mac 版本中通过任务模式调用本地 MCP，首次需在软件中确认任务功能、Google 条款和所需权限。这个入口不等同于网页版、手机 App 或 Gemini CLI。
 
-需要 Gemini 软件自身提供本地 MCP 入口；在已检查版本中由“任务”模式调用，首次需要在 Gemini 确认任务功能和条款。不能用这条本地命令连接网页版、手机 App 或 Gemini CLI。首次接入、文件夹权限与启动问题见 [Gemini 软件接入说明](docs/GEMINI.zh-CN.md)。本机准备完成不代表 Gemini 已安装或能调用，必须实际试读验证。
+分享包默认没有授权目录、账户信息或密钥。ChatGPT 用户需要自己获取 Tunnel ID、运行密钥及工作区授权。Gemini 用户需要自己的 Gemini Mac 软件及其本地 MCP 入口。
 
-### ChatGPT
+## 从 2.1 升级
 
-1. 打开 `ChatGPT 文件夹设置.app`，点击“连接设置”，填写自己获取的 Tunnel ID 和运行密钥。
-2. 添加允许读取的具体文件夹，点击“保存并连接”。
-3. 在 ChatGPT 网页创建并安装指向同一个隧道的自定义 MCP 插件，建议命名“本机文件夹”。
-4. 普通聊天里输入 `@`，选择“本机文件夹”，再提问：“列出我允许读取的文件夹”，或“读取这个项目的 README”。
+ChatGPT 版沿用原应用标识和数据目录，保留现有隧道设置。Gemini 版改用独立数据目录和连接命令，需要在新程序选择文件夹，再用新命令设置 Gemini 的本地连接。迁移时只转移原先允许的目录，不复制 ChatGPT 密钥。
 
-获取每一项配置和首次连接的完整步骤见[新手配置教程](docs/SETUP.zh-CN.md)。隧道 ID 由用户自己的 OpenAI Platform 提供；运行密钥需要 **Tunnels Read + Use** 权限，不能使用他人的配置或把密钥填入 ChatGPT 插件认证表单。
+升级后，在一个程序中增删目录或暂停，不会改变另一个程序。Mac 上已安装的 Gemini 连接如果仍使用旧命令，需要切换到新命令后再停用旧组件。详见 [迁移说明](docs/MIGRATION.zh-CN.md)。
 
-Mac 需开机联网，连接不能暂停。关闭窗口后后台连接继续。程序不设置开机自启；重启 Mac 后打开程序并点击“开始连接”。更换文件夹后重新保存即可，不需要重新安装插件。
+## 代码组织
 
-## 文件与隐私
+```text
+apps/chatgpt/                  ChatGPT 原生界面与运行依赖锁定
+apps/gemini/                   Gemini 原生界面；无第三方运行包
+apps/shared/                   共用的原生文件夹界面、运行组件安装器
+src/local_folders/chatgpt/      ChatGPT 控制器、CLI、FastMCP 适配器
+src/local_folders/gemini/       Gemini 控制器、CLI、快速 stdio 入口
+src/local_folders/reader.py     两者共用的只读查询核心
+src/local_folders/storage.py    共用的安全配置、目录校验和版本冲突检查
+src/local_folders/live_service.py  逐次权限检查
+scripts/                       分别构建、验证与源码审计
+```
 
-应用包中只有程序和公共依赖。用户的文件夹列表、连接 ID 和运行密钥保存在 `~/Library/Application Support/ChatGPTLocalFolders/`，目录为 0700，设置和密钥文件为 0600。密钥不在命令参数、配置示例、日志或安装包中。后台组件放在该目录的 `Engines/` 内，与源代码位置和应用包的摆放位置无关。
+入口和发行包分开，共用代码只处理文件选择、存储与只读查询。每个成品只冻结自己的控制器，构建验证会检查另一平台的模块未被打包。
 
-工具只读，实际读取的内容会进入调用它的 ChatGPT 或 Gemini 上下文。两个入口共用文件夹列表，各自暂停；移除并保存后，两边均撤销该目录。每次调用重新检查权限，暂停或撤销期间的查询结果会被丢弃。只选择愿意分享的文件夹；默认过滤凭据、隐藏文件、依赖、构建产物和二进制。过滤和脱敏无法识别所有私人信息，不能代替用户选择范围。详见[安全边界](docs/SECURITY.md)。
+## 只读边界
 
-仓库不包含任何使用者的文件夹列表、账户 ID、Tunnel ID、密钥、聊天链接、运行日志或部署记录。示例文件默认没有授权目录。
+提供 13 个工具：`list_projects`、`get_project_tree`、`read_file`、`search_code`、`search`、`fetch`、`git_status`、`git_diff`、`git_log`、`find_symbol`、`find_references`、`get_dependencies`、`get_project_summary`。
 
-## 工具
+每次调用读取当前磁盘并检查当前权限；暂停或撤销期间的查询结果会被丢弃。默认拒绝路径越界、符号链接、硬链接、凭据、隐藏文件、二进制和过大文件。Git 只运行固定内置查询，不执行项目代码或外部 helpers。符号和引用是 AST 定义或文本候选，不是完整语义调用图。
 
-`list_projects`、`get_project_tree`、`read_file`、`search_code`、`search`、`fetch`、`git_status`、`git_diff`、`git_log`、`find_symbol`、`find_references`、`get_dependencies`、`get_project_summary`。
-
-每次查询读取当前磁盘，支持未提交的代码。返回路径、行号和修改时间；Git 查询禁用外部 diff、hooks、textconv 等辅助程序。符号与引用结果是 Python AST 定义或文本候选，不提供完整 LSP/语义调用图。Windows 和 linked worktree 暂不支持。
+实际读取的内容会发送给调用它的 AI 服务。过滤不能识别所有私人信息，应选择愿意分享的具体目录。MCP 的只读边界约束本项目的工具，不能代替 ChatGPT / Gemini 自身的权限控制。见 [安全边界](docs/SECURITY.md)。
 
 ## 开发与构建
 
-构建需要 Apple Silicon Mac、Python 3.12+ 与 Xcode Command Line Tools。成品面向 macOS 14+ Apple Silicon；实际最低版本须以打包依赖和发布验证结果为准。没有 Intel/Windows 构建。
+源码服务需要 Python 3.12+；构建需要 Apple Silicon Mac 与 Xcode Command Line Tools。
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-build.txt
+.venv/bin/python -m pip install -r requirements-build.txt -r requirements-test.txt
 .venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python scripts/build_macos.py --tunnel-client /path/to/official/native/tunnel-client
+.venv/bin/python scripts/build_macos.py --provider gemini
+.venv/bin/python scripts/build_macos.py --provider chatgpt --tunnel-client /path/to/official/native/tunnel-client
 ```
 
-从 [OpenAI 官方 release](https://github.com/openai/tunnel-client/releases/latest) 获取原生 arm64 隧道客户端，连同上游 LICENSE 和 NOTICE 保留在一起；构建器也能识别本机已安装的 Homebrew 客户端包装脚本。构建器会下载并校验 Git 源码，用系统库编译只需的内置查询程序，并把完整对应源码和许可放入成品。不要从 Apple Command Line Tools 复制 Git 来分发。
+Gemini 的源码服务只用标准库；测试环境中的 MCP SDK 用来从外部检查协议，不会装进 Gemini 成品。ChatGPT 的完整依赖锁定在 `apps/chatgpt/requirements.txt`。从 [OpenAI 官方 release](https://github.com/openai/tunnel-client/releases/latest) 获取 ChatGPT 用的原生客户端，并保留 LICENSE / NOTICE。
 
-构建与独立性验证细节见[开发文档](docs/DEVELOPMENT.md)及[本次验证记录](docs/VALIDATION.md)。构建产物在 `dist/`，不会进入 Git。发布包采用本地临时签名，没有 Apple Developer ID 签名或公证；向他人分发前应自行完成正式签名、公证和可信发布。
+构建器校验 Git 源码、编译只读查询所需的内置 Git，并随成品提供对应源码与许可。详见 [开发文档](docs/DEVELOPMENT.md) 与 [验证记录](docs/VALIDATION.md)。
 
-## 依据
-
-[OpenAI Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) · [ChatGPT 自定义 MCP](https://developers.openai.com/api/docs/guides/custom-mcp-server) · [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)
-
-本项目代码使用 MIT License。捆绑的 Git、Python、MCP SDK 和隧道客户端各自遵循上游许可，成品中包含对应声明。
+当前成品面向 macOS 14+ Apple Silicon，使用本地临时签名，未做 Developer ID 签名或公证；未提供 Intel / Windows 构建。本项目为非官方工具，代码使用 MIT License，捆绑组件各自遵循上游许可。

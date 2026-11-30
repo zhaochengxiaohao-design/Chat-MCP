@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from .manager import read_private
+from .storage import read_private
 from .reader import Denied, Service
 
 
