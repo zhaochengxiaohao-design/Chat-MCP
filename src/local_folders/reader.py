@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Read-only MCP/stdio server. Python 3.9+, no network or third-party runtime.
 
-All project mutations belong to configure.py, which is never exposed as an MCP
-tool. POSIX reads walk directory descriptors with O_NOFOLLOW to resist symlink
-swaps. Git runs only built-in, fixed read commands with external helpers off.
+Both programs use this module for queries. ChatGPT's writes go through its
+separate approval service. POSIX reads walk directory descriptors with
+O_NOFOLLOW. Git runs fixed built-in read commands with external helpers off.
 """
 import argparse
 import ast

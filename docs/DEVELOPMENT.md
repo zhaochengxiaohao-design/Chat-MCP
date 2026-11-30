@@ -36,7 +36,13 @@ Swift 首次打开时按清单内容哈希将公共 Runtime 复制到各自 Appl
 
 Gemini 的 Start.command 直接指向它自己的稳定 Engine，不再额外复制一份运行时。准备时先用无资料读取的 initialize 请求完成首次启动检查，再启用权限，避免宿主握手期限受首次 macOS 可执行文件检查影响。
 
+## MCP 工具
+
+两个程序共用 13 个读取工具。文件与搜索包括 `list_projects`、`get_project_tree`、`read_file`、`search_code`、`search` 和 `fetch`。Git 查询包括 `git_status`、`git_diff` 和 `git_log`。源码查询包括 `find_symbol`、`find_references`、`get_dependencies` 和 `get_project_summary`。ChatGPT 另提供 `request_file_change` 和 `get_change_status`。
+
 ## 验证与发布
+
+最终发布将桌面已验收的两份安装包归到同一个 Release。ChatGPT 3.2.0 对应 `aa1936b`，Gemini 3.0.1 对应 `402e859`。使用 `shasum -a 256 -c SHA256SUMS.txt` 核对下载文件。构建 ChatGPT 时，从 OpenAI 的隧道客户端发行页获取原生程序，并将上游 LICENSE 和 NOTICE 保留在下载位置。[隧道客户端发布页](https://github.com/openai/tunnel-client/releases/latest)
 
 `verify_bundle.py` 校验签名、payload 哈希、Mach-O 依赖、最低系统版本、外部路径和冻结模块隔离。在没有 Python/Git 的 PATH 下，它会调用所有工具，检查越界、长连接暂停与恢复。ChatGPT 成品另用临时文件夹实测三档写入与本机 CLI 的审批闭环。Gemini 握手要求小于 4 秒。
 

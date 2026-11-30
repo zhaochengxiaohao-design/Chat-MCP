@@ -14,11 +14,25 @@ import tarfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-CHATGPT_VERSION = "3.2.0"
-GEMINI_VERSION = "3.0.1"
 PROVIDERS = {
-    "chatgpt": {"name": "ChatGPT 文件夹设置", "bundle_id": "org.localfolders.ChatGPTLocalFolders", "support": "ChatGPTLocalFolders", "archive": "ChatGPT-Folders-macOS-arm64.zip", "guide": "SETUP.zh-CN.md"},
-    "gemini": {"name": "Gemini 文件夹设置", "bundle_id": "org.localfolders.GeminiLocalFolders", "support": "GeminiLocalFolders", "archive": "Gemini-Folders-macOS-arm64.zip", "guide": "GEMINI.zh-CN.md"},
+    "chatgpt": {
+        "name": "ChatGPT 文件夹设置",
+        "bundle_id": "org.localfolders.ChatGPTLocalFolders",
+        "version": "3.2.0",
+        "build": "7",
+        "support": "ChatGPTLocalFolders",
+        "archive": "ChatGPT-Folders-macOS-arm64.zip",
+        "guide": "SETUP.zh-CN.md",
+    },
+    "gemini": {
+        "name": "Gemini 文件夹设置",
+        "bundle_id": "org.localfolders.GeminiLocalFolders",
+        "version": "3.0.1",
+        "build": "6",
+        "support": "GeminiLocalFolders",
+        "archive": "Gemini-Folders-macOS-arm64.zip",
+        "guide": "GEMINI.zh-CN.md",
+    },
 }
 GIT_VERSION = "2.56.1"
 GIT_SHA256 = "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f"
@@ -86,7 +100,6 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     provider = args.provider
     identity = PROVIDERS[provider]
-    version = CHATGPT_VERSION if provider == "chatgpt" else GEMINI_VERSION
     work = work / provider
     work.mkdir(exist_ok=True)
     client = find_client(args.tunnel_client) if provider == "chatgpt" else None
@@ -157,7 +170,7 @@ def main():
         run(["/usr/bin/codesign", "--force", "--sign", "-", binary], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     hashes = {str(p.relative_to(runtime)): sha256(p) for p in sorted(runtime.rglob("*")) if p.is_file() and not p.is_symlink()}
     manifest = {"payload_id": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
-                "files": hashes, "version": version, "architecture": "arm64",
+                "files": hashes, "version": identity["version"], "architecture": "arm64",
                 "provider": provider, "support_directory": identity["support"],
                 "python": sys.version.split()[0], "mcp": importlib.metadata.version("mcp") if client else None,
                 "git": GIT_VERSION, "tunnel_client": subprocess.check_output([str(client), "--version"], text=True).strip() if client else None}
@@ -165,7 +178,7 @@ def main():
     info = {"CFBundleDevelopmentRegion": "zh_CN", "CFBundleExecutable": "LocalFolders",
             "CFBundleIdentifier": identity["bundle_id"], "CFBundleName": identity["name"],
             "CFBundleDisplayName": identity["name"], "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": version, "CFBundleVersion": "7" if client else "6", "LSMinimumSystemVersion": "14.0",
+            "CFBundleShortVersionString": identity["version"], "CFBundleVersion": identity["build"], "LSMinimumSystemVersion": "14.0",
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "ChatGPT Local Folders contributors"}
     cache = work / "swift-module-cache"
