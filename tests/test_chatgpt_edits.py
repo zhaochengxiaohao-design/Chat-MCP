@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from local_folders.chatgpt.edits import EditStore, PENDING_SECONDS
+from local_folders import reader
 from local_folders.reader import Denied
 from local_folders.storage import atomic_write
 
@@ -268,3 +269,19 @@ class EditTests(unittest.TestCase):
         self.assertEqual(self.store.local_snapshot()["modes"], {"sample": "auto", "new": "ask"})
         with self.assertRaises(Denied):
             self.store.set_mode("sample", "full", "auto", revision)
+
+    def test_edits_fill_the_tunnel_and_stop_at_the_file_cap(self):
+        self.mode("full")
+        body = "HEAD\n" + ("a" * (2 * 1024 * 1024))
+        path = self.project / "note.md"
+        path.write_text(body)
+        self.assertEqual(self.submit("replace", old="HEAD", new="TAIL", request_id="wide-span")["status"], "applied")
+        self.assertTrue(path.read_text().startswith("TAIL\n"))
+        path.write_text("Z" * (reader.READ_FILE + 1))
+        with self.assertRaises(Denied):
+            self.submit("replace", old="ZZZZ", new="YYYY", request_id="over-file")
+        with self.assertRaises(Denied):
+            self.submit(path="too.md", new="\\" * (reader.CHATGPT_MESSAGE // 2 + 4096), request_id="create-over")
+        near = "q" * (reader.CHATGPT_MESSAGE - 64 * 1024)
+        self.assertEqual(self.submit(path="ceiling.md", new=near, request_id="create-ceiling")["status"], "applied")
+        self.assertEqual((self.project / "ceiling.md").stat().st_size, len(near))

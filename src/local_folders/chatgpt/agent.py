@@ -22,6 +22,7 @@ def main():
         from local_folders import reader
         if getattr(sys, "frozen", False):
             reader.GIT_EXECUTABLE = str(Path(sys.executable).parent / "vendor/git/bin/git")
+        reader.use_budget(reader.CHATGPT)
         from local_folders.chatgpt.mcp_server import run
         run(args.config)
         return 0

@@ -4,7 +4,7 @@ import logging
 from typing import Annotated, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
-from ..reader import tool_result
+from ..reader import CHATGPT_MESSAGE, LINE_LIMIT, tool_result
 from ..live_service import LiveService
 from .edits import EditStore
 
@@ -38,9 +38,10 @@ def get_project_tree(project: str, offset: int = 0, limit: int = 100) -> dict:
     return _query("get_project_tree", locals())
 
 
-@mcp.tool(annotations=annotations)
-def read_file(project: str, path: str, start_line: int = 1, line_count: int = 150) -> dict:
-    """Read redacted current source lines from an allowed relative path."""
+@mcp.tool(annotations=annotations, structured_output=False)
+def read_file(project: str, path: str, start_line: int = 1, line_count: int = LINE_LIMIT, line_offset: int = 0) -> dict:
+    """Read redacted source from an allowed relative path. One response stays at 85% of the 10 MiB tunnel.
+    Files up to 27.2 MiB are readable. Continue with start_line=next_line and line_offset=next_offset. text is the raw span."""
     return _query("read_file", locals())
 
 
@@ -53,9 +54,10 @@ def search(query: str, project: str = "", offset: int = 0, limit: int = 30) -> d
     return _query("search", values)
 
 
-@mcp.tool(annotations=annotations)
-def fetch(id: str, start_line: int = 1, line_count: int = 150) -> dict:
-    """Fetch original source text for a search result ID."""
+@mcp.tool(annotations=annotations, structured_output=False)
+def fetch(id: str, start_line: int = 1, line_count: int = LINE_LIMIT, line_offset: int = 0) -> dict:
+    """Fetch original source text for a search result ID. One response stays at 85% of the 10 MiB tunnel.
+    Continue with start_line=next_line and line_offset=next_offset."""
     return _query("fetch", locals())
 
 
@@ -71,9 +73,9 @@ def git_status(project: str) -> dict:
     return _query("git_status", locals())
 
 
-@mcp.tool(annotations=annotations)
-def git_diff(project: str, mode: str = "head", path: str = "", start_line: int = 1, line_count: int = 200) -> dict:
-    """Read a filtered staged, unstaged, or HEAD diff."""
+@mcp.tool(annotations=annotations, structured_output=False)
+def git_diff(project: str, mode: str = "head", path: str = "", start_line: int = 1, line_count: int = LINE_LIMIT, line_offset: int = 0) -> dict:
+    """Read a filtered staged, unstaged, or HEAD diff. One response stays at 85% of the 10 MiB tunnel; follow next_line."""
     values = locals().copy()
     if not path:
         values.pop("path")
@@ -114,11 +116,12 @@ def get_project_summary(project: str) -> dict:
 def request_file_change(request_id: Annotated[str, Field(min_length=8, max_length=80)],
                         project: Annotated[str, Field(max_length=64)], path: Annotated[str, Field(max_length=1024)],
                         action: Literal["create", "replace", "delete"], expected_sha256: Annotated[str, Field(max_length=64)] = "",
-                        old_text: Annotated[str, Field(max_length=131072)] = "", new_text: Annotated[str, Field(max_length=131072)] = "") -> dict:
+                        old_text: Annotated[str, Field(max_length=CHATGPT_MESSAGE)] = "", new_text: Annotated[str, Field(max_length=CHATGPT_MESSAGE)] = "") -> dict:
     """Request one file change in a selected folder. Use a fresh unique request_id per intent; reuse it for retries.
     create: new_text is the complete UTF-8 file, in an existing directory. replace: read_file first, pass its sha256
     as expected_sha256, an exact unique old_text span, and its replacement new_text. delete: pass only the current
-    expected_sha256. Max 128 KiB/file. Local policy can apply or queue the request for human approval."""
+    expected_sha256. The file can be 27.2 MiB. One request's old and new text must stay within 85% of the 10 MiB tunnel.
+    Local policy can apply or queue the request for human approval."""
     try:
         return edits.submit(request_id, project, path, action, expected_sha256, old_text, new_text)
     except (OSError, UnicodeError):
@@ -133,6 +136,8 @@ def get_change_status(request_id: str) -> dict:
 
 def run(config):
     global service, edits
+    from ..reader import CHATGPT, use_budget
+    use_budget(CHATGPT)
     service = LiveService(config)
     edits = EditStore(config)
     mcp.run(transport="stdio")

@@ -18,8 +18,8 @@ PROVIDERS = {
     "chatgpt": {
         "name": "ChatGPT 文件夹设置",
         "bundle_id": "org.localfolders.ChatGPTLocalFolders",
-        "version": "3.2.0",
-        "build": "7",
+        "version": "3.4.1",
+        "build": "10",
         "support": "ChatGPTLocalFolders",
         "archive": "ChatGPT-Folders-macOS-arm64.zip",
         "guide": "SETUP.zh-CN.md",
@@ -27,8 +27,8 @@ PROVIDERS = {
     "gemini": {
         "name": "Gemini 文件夹设置",
         "bundle_id": "org.localfolders.GeminiLocalFolders",
-        "version": "3.0.1",
-        "build": "6",
+        "version": "3.2.1",
+        "build": "9",
         "support": "GeminiLocalFolders",
         "archive": "Gemini-Folders-macOS-arm64.zip",
         "guide": "GEMINI.zh-CN.md",

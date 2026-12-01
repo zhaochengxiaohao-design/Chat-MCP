@@ -42,7 +42,7 @@ Gemini 的 Start.command 直接指向它自己的稳定 Engine，不再额外复
 
 ## 验证与发布
 
-最终发布将桌面已验收的两份安装包归到同一个 Release。ChatGPT 3.2.0 对应 `aa1936b`，Gemini 3.0.1 对应 `402e859`。使用 `shasum -a 256 -c SHA256SUMS.txt` 核对下载文件。构建 ChatGPT 时，从 OpenAI 的隧道客户端发行页获取原生程序，并将上游 LICENSE 和 NOTICE 保留在下载位置。[隧道客户端发布页](https://github.com/openai/tunnel-client/releases/latest)
+最终发布将桌面已验收的两份安装包归到同一个 Release。ChatGPT 3.2.0 对应 `aa1936b`，Gemini 3.0.1 对应 `402e859`。3.3.0 与 3.1.0 提高读取和修改预算：ChatGPT 单次读取 256 KiB、Gemini 512 KiB，可分页文件 8 MiB，ChatGPT 单文件修改 1 MiB。3.4.0 与 3.2.0 改到平台上限：ChatGPT 单次读写贴着 10 MiB 隧道，Gemini 单次读取约 100 万 token，文件可分页到 32 MiB。3.4.1 与 3.2.1 把这些预算收到 85%，避免顶到隧道和上下文上限。使用 `shasum -a 256 -c SHA256SUMS.txt` 核对下载文件。构建 ChatGPT 时，从 OpenAI 的隧道客户端发行页获取原生程序，并将上游 LICENSE 和 NOTICE 保留在下载位置。[隧道客户端发布页](https://github.com/openai/tunnel-client/releases/latest)
 
 `verify_bundle.py` 校验签名、payload 哈希、Mach-O 依赖、最低系统版本、外部路径和冻结模块隔离。在没有 Python/Git 的 PATH 下，它会调用所有工具，检查越界、长连接暂停与恢复。ChatGPT 成品另用临时文件夹实测三档写入与本机 CLI 的审批闭环。Gemini 握手要求小于 4 秒。
 

@@ -22,6 +22,7 @@ def main():
         from local_folders.live_service import LiveService
         if getattr(sys, "frozen", False):
             reader.GIT_EXECUTABLE = str(Path(sys.executable).parent / "vendor/git/bin/git")
+        reader.use_budget(reader.GEMINI)
         reader.serve(LiveService(args.config))
         return 0
     try:

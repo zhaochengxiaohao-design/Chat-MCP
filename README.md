@@ -1,11 +1,11 @@
 # Chat-MCP · 本机文件夹
 
-在 Mac 上选择文件夹，之后就可以在 ChatGPT 或 Gemini 中读取其中的文件。两个程序独立安装，各自保存文件夹授权。最终版适用于 macOS 14 及以上的 Apple Silicon Mac。[下载最终版](https://github.com/zhaochengxiaohao-design/Chat-MCP/releases/tag/v3.2.0-final)
+在 Mac 上选择文件夹，之后就可以在 ChatGPT 或 Gemini 中读取其中的文件。两个程序独立安装，各自保存文件夹授权。适用于 macOS 14 及以上的 Apple Silicon Mac。安装包由构建脚本在本机生成，不包含在源码里。
 
 | 程序 | 安装包 | 日常使用 | 接入说明 |
 | --- | --- | --- | --- |
-| ChatGPT 文件夹设置 3.2.0 | `ChatGPT-Folders-macOS-arm64.zip` | 在普通 Chat 读取、新建、修改和删除选定文件夹中的文本 | [ChatGPT 使用说明](docs/SETUP.zh-CN.md) |
-| Gemini 文件夹设置 3.0.1 | `Gemini-Folders-macOS-arm64.zip` | 在 Gemini Mac 软件的任务模式中只读查询 | [Gemini 使用说明](docs/GEMINI.zh-CN.md) |
+| ChatGPT 文件夹设置 3.4.1 | `ChatGPT-Folders-macOS-arm64.zip` | 在普通 Chat 读取、新建、修改和删除选定文件夹中的文本 | [ChatGPT 使用说明](docs/SETUP.zh-CN.md) |
+| Gemini 文件夹设置 3.2.1 | `Gemini-Folders-macOS-arm64.zip` | 在 Gemini Mac 软件的任务模式中只读查询 | [Gemini 使用说明](docs/GEMINI.zh-CN.md) |
 
 安装包内置运行组件。解压后双击所需的程序即可开始。首次安装时，ChatGPT 使用自己的 Tunnel ID 和运行密钥，Gemini 使用程序内「接入设置」生成的本地命令。已有连接的用户可替换旧应用，原有设置保存在各自的 Application Support 目录。[旧版迁移说明](docs/MIGRATION.zh-CN.md)
 

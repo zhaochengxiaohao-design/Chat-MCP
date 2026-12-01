@@ -12,9 +12,12 @@ import stat
 import sys
 import unicodedata
 
-from ..reader import Denied, Project, SKIP_DIRS, redact, safe_parts
+from ..reader import CHATGPT_MESSAGE, READ_FILE, Denied, Project, SKIP_DIRS, json_string_bytes, redact, safe_parts
 
-LIMIT = 128 * 1024
+# The file on disk can be paged. One request must fit in the tunnel after JSON encoding.
+FILE_LIMIT = READ_FILE
+SPAN_LIMIT = CHATGPT_MESSAGE
+SPAN_OVERHEAD = 8192
 DIR_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
 STALE = "文件或其所在文件夹已改变。请重新读取文件，再发起新的请求。"
 
@@ -23,12 +26,14 @@ def identity(info):
     return [info.st_dev, info.st_ino]
 
 
-def safe_text(text):
-    if (len(text.encode()) > LIMIT or any(
+def safe_text(text, limit):
+    if (len(text.encode()) > limit or any(
             (unicodedata.category(ch) == "Cc" and ch not in "\r\n\t") or
             ch in "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
             for ch in text)):
-        raise Denied("仅支持 128 KiB 以内的 UTF-8 文本，且不得含不可显示的控制字符。")
+        if limit == FILE_LIMIT:
+            raise Denied("文件超过 27.2 MiB，或含有不可显示的控制字符。")
+        raise Denied("原文或新文超过单次允许大小，或含有不可显示的控制字符。")
     if redact(text) != text or "[REDACTED" in text:
         raise Denied("检测到凭据或脱敏占位符，请在本机编辑此文件。")
 
@@ -140,16 +145,16 @@ def open_target(project, root_identity, path):
                 raise Denied("文件是只读的，请检查本机权限。")
             fd = os.open(parts[-1], os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
             info = os.fstat(fd)
-            if (identity(named) != identity(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > LIMIT
+            if (identity(named) != identity(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > FILE_LIMIT
                     or info.st_uid != os.getuid() or info.st_mode & (stat.S_ISUID | stat.S_ISGID)
                     or not info.st_mode & 0o222):
-                raise Denied("只支持当前用户拥有的可写普通文本文件，最大 128 KiB。")
+                raise Denied("只支持当前用户拥有的可写普通文本文件，最大 27.2 MiB。")
             with os.fdopen(os.dup(fd), "rb") as source:
-                raw = source.read(LIMIT + 1)
-            if len(raw) > LIMIT:
+                raw = source.read(FILE_LIMIT + 1)
+            if len(raw) > FILE_LIMIT:
                 raise Denied(STALE)
             target = Target(parent, parts[-1], fd, raw, base + stamp(info))
-            safe_text(target.text)
+            safe_text(target.text, FILE_LIMIT)
             target.check_entry()
             yield target
         finally:
@@ -168,8 +173,10 @@ class Change:
 
 def plan(target, action, expected, old, new):
     """The local reviewer sees exactly the span used to produce the new bytes."""
-    safe_text(old)
-    safe_text(new)
+    safe_text(old, SPAN_LIMIT)
+    safe_text(new, SPAN_LIMIT)
+    if json_string_bytes(old) + json_string_bytes(new) + SPAN_OVERHEAD > SPAN_LIMIT:
+        raise Denied("原文与新文编码后超过隧道上限的 85%。")
     current = target.text
     if action == "create":
         if target.fd is not None or expected or old:
@@ -190,11 +197,11 @@ def plan(target, action, expected, old, new):
     if pos < 0 or current.find(old, pos + 1) >= 0 or old == new:
         raise Denied("原文须唯一且新旧内容须有差异。请重新读取并提供更完整的上下文。")
     after = current[:pos] + new + current[pos + len(old):]
-    safe_text(after)
+    safe_text(after, FILE_LIMIT)
     bom = codecs.BOM_UTF8 if target.original.startswith(codecs.BOM_UTF8) else b""
     output = bom + after.encode()
-    if len(output) > LIMIT:
-        raise Denied("修改后的文件超过 128 KiB。")
+    if len(output) > FILE_LIMIT:
+        raise Denied("修改后的文件超过 27.2 MiB。")
     return Change(old, new, current.count("\n", 0, pos) + 1, output)
 
 

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from local_folders import reader
 from local_folders.reader import Service, Denied, TOOLS, redact, tool_result
 
 
@@ -115,11 +116,12 @@ class ProjectTests(unittest.TestCase):
     def test_fifo_binary_large_invalid_utf8(self):
         (self.project / "binary.txt").write_bytes(b"a\x00b")
         (self.project / "invalid.txt").write_bytes(b"\xff\xfe")
-        (self.project / "large.txt").write_bytes(b"x" * (1024 * 1024 + 1))
+        (self.project / "oversize.txt").write_bytes(b"x" * (reader.READ_FILE + 1))
         os.mkfifo(str(self.project / "pipe.txt"))
-        for path in ("binary.txt", "invalid.txt", "large.txt", "pipe.txt"):
+        for path in ("binary.txt", "invalid.txt", "oversize.txt", "pipe.txt"):
             with self.subTest(path=path), self.assertRaises((Denied, UnicodeError)):
                 self.call("read_file", path=path)
+        self.assertNotIn("oversize.txt", [item["path"] for item in self.call("get_project_tree")["items"]])
 
     def test_search_fetch_and_casefold(self):
         result = self.service.call("search", {"query": "class router"})
@@ -248,6 +250,93 @@ class ProjectTests(unittest.TestCase):
         self.assertIn("# Example", by_id[3]["result"]["content"][0]["text"])
         self.assertTrue(by_id[4]["result"]["isError"])
         self.assertEqual(by_id[5]["result"], {})
+
+    def test_host_budgets_match_platform_ceilings(self):
+        self.assertEqual(reader.TUNNEL_LIMIT, 10 * 1024 * 1024)
+        self.assertEqual(reader.HEADROOM_PERCENT, 85)
+        self.assertEqual(reader.CHATGPT.message_bytes, (reader.TUNNEL_LIMIT - reader.TUNNEL_MARGIN) * 85 // 100)
+        self.assertEqual(reader.GEMINI.token_limit, 850_000)
+        self.assertEqual(reader.READ_FILE, (32 * 1024 * 1024) * 85 // 100)
+        self.assertEqual(reader.CHATGPT.version, "3.4.1")
+        self.assertEqual(reader.GEMINI.version, "3.2.1")
+
+    def test_large_file_is_fully_readable_and_skipped_by_search(self):
+        line = "n" * 79 + "\n"
+        payload = line * ((1536 * 1024) // len(line)) + "NEEDLE_BIG_FILE\n"
+        self.assertGreater(len(payload.encode()), 1024 * 1024)
+        (self.project / "wide.txt").write_text(payload)
+        self.assertIn("wide.txt", [item["path"] for item in self.call("get_project_tree")["items"]])
+        first = self.call("read_file", path="wide.txt")
+        self.assertIsNone(first["next_line"])
+        self.assertIn("NEEDLE_BIG_FILE", first["text"])
+        self.assertNotIn("lines", first)
+        self.assertLessEqual(self.rpc_wire(first), reader.CHATGPT.message_bytes)
+        missed = self.call("search_code", query="NEEDLE_BIG_FILE")
+        self.assertEqual(missed["items"], [])
+        self.assertGreaterEqual(missed["skipped_files"], 1)
+        symbol = self.call("find_symbol", name="NEEDLE_BIG_FILE")
+        self.assertEqual(symbol["items"], [])
+        self.assertGreaterEqual(symbol["skipped_files"], 1)
+
+    def test_window_stops_at_serialized_budget(self):
+        budget = reader.ReadBudget("probe", "0", message_bytes=48 * 1024)
+        reader.use_budget(budget)
+        try:
+            raw = '"' * 40000
+            (self.project / "quotes.txt").write_text(raw)
+            first = self.call("read_file", path="quotes.txt")
+            self.assertEqual(first["next_line"], 1)
+            self.assertGreater(first["next_offset"], 0)
+            self.assertLessEqual(self.rpc_wire(first), budget.message_bytes)
+            second = self.call("read_file", path="quotes.txt", start_line=first["next_line"], line_offset=first["next_offset"])
+            self.assertTrue(raw.startswith(first["text"] + second["text"]))
+            self.assertLessEqual(self.rpc_wire(second), budget.message_bytes)
+        finally:
+            reader.use_budget(reader.CHATGPT)
+
+    def test_long_line_resumes_at_next_offset(self):
+        budget = reader.ReadBudget("probe", "0", message_bytes=48 * 1024)
+        reader.use_budget(budget)
+        try:
+            raw = "甲" * (20 * 1024)
+            (self.project / "long.txt").write_text(raw)
+            first = self.call("read_file", path="long.txt")
+            self.assertEqual(first["next_line"], 1)
+            self.assertGreater(first["next_offset"], 0)
+            self.assertLessEqual(self.rpc_wire(first), budget.message_bytes)
+            second = self.call("read_file", path="long.txt", start_line=first["next_line"], line_offset=first["next_offset"])
+            self.assertTrue(raw.startswith(first["text"] + second["text"]))
+            joined = first["text"] + second["text"]
+            while second["next_line"] is not None:
+                second = self.call("read_file", path="long.txt", start_line=second["next_line"], line_offset=second.get("next_offset", 0))
+                joined += second["text"]
+            self.assertEqual(joined, raw)
+        finally:
+            reader.use_budget(reader.CHATGPT)
+
+    def test_gemini_counts_tokens_and_chatgpt_counts_the_tunnel(self):
+        payload = ("g" * 79 + "\n") * 80
+        (self.project / "mid.txt").write_text(payload)
+        reader.use_budget(reader.ReadBudget("tight", "0", message_bytes=36 * 1024))
+        try:
+            chatgpt = self.call("read_file", path="mid.txt")
+            self.assertIsNotNone(chatgpt["next_line"])
+            self.assertLessEqual(self.rpc_wire(chatgpt), 36 * 1024)
+        finally:
+            reader.use_budget(reader.CHATGPT)
+        reader.use_budget(reader.ReadBudget("wide", "0", token_limit=100_000))
+        try:
+            gemini = self.call("read_file", path="mid.txt")
+            self.assertIsNone(gemini["next_line"])
+            self.assertEqual(gemini["text"], "\n".join(payload.splitlines()))
+            self.assertLessEqual(reader.token_count(reader.measure(gemini["text"])), 100_000)
+        finally:
+            reader.use_budget(reader.CHATGPT)
+
+    def rpc_wire(self, result):
+        inner = json.dumps(result, ensure_ascii=False, indent=2)
+        message = {"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": inner}], "isError": False}}
+        return len(json.dumps(message, ensure_ascii=False).encode())
 
 
 if __name__ == "__main__":
