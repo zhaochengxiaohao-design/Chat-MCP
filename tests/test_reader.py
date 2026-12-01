@@ -257,8 +257,8 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(reader.CHATGPT.message_bytes, (reader.TUNNEL_LIMIT - reader.TUNNEL_MARGIN) * 85 // 100)
         self.assertEqual(reader.GEMINI.token_limit, 850_000)
         self.assertEqual(reader.READ_FILE, (32 * 1024 * 1024) * 85 // 100)
-        self.assertEqual(reader.CHATGPT.version, "3.4.1")
-        self.assertEqual(reader.GEMINI.version, "3.2.1")
+        self.assertEqual(reader.CHATGPT.version, "3.4.2")
+        self.assertEqual(reader.GEMINI.version, "3.2.2")
 
     def test_large_file_is_fully_readable_and_skipped_by_search(self):
         line = "n" * 79 + "\n"

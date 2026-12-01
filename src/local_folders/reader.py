@@ -56,8 +56,8 @@ class ReadBudget:
 
 
 # ChatGPT and Gemini stop at 85% of the platform ceiling.
-CHATGPT = ReadBudget("chatgpt", "3.4.1", message_bytes=CHATGPT_MESSAGE, max_output=CHATGPT_MESSAGE)
-GEMINI = ReadBudget("gemini", "3.2.1", token_limit=GEMINI_TOKENS, max_output=(24 * 1024 * 1024) * HEADROOM_PERCENT // 100)
+CHATGPT = ReadBudget("chatgpt", "3.4.2", message_bytes=CHATGPT_MESSAGE, max_output=CHATGPT_MESSAGE)
+GEMINI = ReadBudget("gemini", "3.2.2", token_limit=GEMINI_TOKENS, max_output=(24 * 1024 * 1024) * HEADROOM_PERCENT // 100)
 ACTIVE = CHATGPT
 
 
