@@ -1,6 +1,5 @@
 """Gemini-only local settings, permissions, and stable launch command."""
 import json
-import os
 from pathlib import Path
 import shlex
 import subprocess

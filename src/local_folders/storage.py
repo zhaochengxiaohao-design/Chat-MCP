@@ -19,7 +19,8 @@ class ManagerError(ValueError):
 
 
 def redact(text):
-    return re.sub(r"sk-[A-Za-z0-9_-]{12,}", "[REDACTED]", str(text))
+    """Mask credentials in error text with the same rules as the read service."""
+    return reader.redact(str(text))
 
 
 def atomic_write(path, content):

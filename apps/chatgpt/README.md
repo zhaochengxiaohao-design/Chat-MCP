@@ -6,6 +6,12 @@
 
 `EditAccess.swift` 提供三档批准方式和本机审阅。服务侧的 `edit_files.py` 处理单文件操作，`edits.py` 处理权限、重试和审批队列。
 
-构建：`python scripts/build_macos.py --provider chatgpt --tunnel-client /path/to/official/native/tunnel-client`。
+构建：
 
-成品：ChatGPT 文件夹设置.app / ChatGPT-Folders-macOS-arm64.zip。使用者见 `docs/SETUP.zh-CN.md`。
+```sh
+.venv/bin/python scripts/build_macos.py --provider chatgpt \
+  --output-dir dist/chatgpt \
+  --tunnel-client build/tunnel-client/tunnel-client
+```
+
+成品：ChatGPT 文件夹设置.app / ChatGPT-Folders-macOS-arm64.zip。当前版本 3.4.3。使用者见 `docs/SETUP.zh-CN.md`。

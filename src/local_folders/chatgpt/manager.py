@@ -1,6 +1,5 @@
 """ChatGPT-only local controller; never exposed over MCP."""
 import json
-import os
 from pathlib import Path
 import re
 import shlex

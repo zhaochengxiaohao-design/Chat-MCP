@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -257,8 +256,8 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(reader.CHATGPT.message_bytes, (reader.TUNNEL_LIMIT - reader.TUNNEL_MARGIN) * 85 // 100)
         self.assertEqual(reader.GEMINI.token_limit, 850_000)
         self.assertEqual(reader.READ_FILE, (32 * 1024 * 1024) * 85 // 100)
-        self.assertEqual(reader.CHATGPT.version, "3.4.2")
-        self.assertEqual(reader.GEMINI.version, "3.2.2")
+        self.assertEqual(reader.CHATGPT.version, "3.4.3")
+        self.assertEqual(reader.GEMINI.version, "3.2.3")
 
     def test_large_file_is_fully_readable_and_skipped_by_search(self):
         line = "n" * 79 + "\n"
@@ -330,6 +329,21 @@ class ProjectTests(unittest.TestCase):
             self.assertIsNone(gemini["next_line"])
             self.assertEqual(gemini["text"], "\n".join(payload.splitlines()))
             self.assertLessEqual(reader.token_count(reader.measure(gemini["text"])), 100_000)
+        finally:
+            reader.use_budget(reader.CHATGPT)
+
+    def test_tool_result_clips_by_utf8_bytes(self):
+        class Big:
+            def call(self, name, arguments):
+                return {"text": "甲" * 5000}
+
+        budget = reader.ReadBudget("probe", "0", token_limit=1, max_output=4096)
+        reader.use_budget(budget)
+        try:
+            result = reader.tool_result(Big(), "read_file", {})
+            content = result["structuredContent"]
+            self.assertTrue(content["truncated"])
+            self.assertLessEqual(len(content["preview"].encode("utf-8")), 4096)
         finally:
             reader.use_budget(reader.CHATGPT)
 

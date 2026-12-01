@@ -11,7 +11,7 @@ import fnmatch
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 import stat
 import subprocess
@@ -29,7 +29,6 @@ HEADROOM_PERCENT = 85
 CHATGPT_MESSAGE = (TUNNEL_LIMIT - TUNNEL_MARGIN) * HEADROOM_PERCENT // 100
 # Largest Gemini window is 1,048,576 tokens. One million leaves room for the
 # prompt and reply; the read itself uses 85% of that million.
-GEMINI_CONTEXT = 1_048_576
 GEMINI_TOKENS = 1_000_000 * HEADROOM_PERCENT // 100
 # A file may be larger than one response. Paging continues up to 85% of 32 MiB.
 READ_FILE = (32 * 1024 * 1024) * HEADROOM_PERCENT // 100
@@ -56,8 +55,8 @@ class ReadBudget:
 
 
 # ChatGPT and Gemini stop at 85% of the platform ceiling.
-CHATGPT = ReadBudget("chatgpt", "3.4.2", message_bytes=CHATGPT_MESSAGE, max_output=CHATGPT_MESSAGE)
-GEMINI = ReadBudget("gemini", "3.2.2", token_limit=GEMINI_TOKENS, max_output=(24 * 1024 * 1024) * HEADROOM_PERCENT // 100)
+CHATGPT = ReadBudget("chatgpt", "3.4.3", message_bytes=CHATGPT_MESSAGE, max_output=CHATGPT_MESSAGE)
+GEMINI = ReadBudget("gemini", "3.2.3", token_limit=GEMINI_TOKENS, max_output=(24 * 1024 * 1024) * HEADROOM_PERCENT // 100)
 ACTIVE = CHATGPT
 
 
@@ -687,8 +686,10 @@ def tool_result(service, name, arguments):
     try:
         result = service.call(name, arguments)
         text = json.dumps(result, ensure_ascii=False)
-        if len(text) > ACTIVE.max_output:
-            result = {"truncated": True, "preview": text[:ACTIVE.max_output - 1000], "notice": "Narrow query or request fewer lines"}
+        # max_output is a byte budget: one CJK character can cost three bytes.
+        if len(text.encode("utf-8")) > ACTIVE.max_output:
+            preview = text.encode("utf-8")[:ACTIVE.max_output - 1000].decode("utf-8", "ignore")
+            result = {"truncated": True, "preview": preview, "notice": "Narrow query or request fewer lines"}
         return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}], "structuredContent": result, "isError": False}
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as error:
         # Filesystem exception strings can echo private absolute paths; omit them.

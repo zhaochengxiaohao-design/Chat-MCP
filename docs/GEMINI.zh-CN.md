@@ -6,7 +6,7 @@
 - 安装包自带运行环境，不需要系统 Python、Homebrew 或 Xcode。
 - 适用于 macOS 14 及以上、Apple Silicon（M 系列）Mac，以及 Mac 版 Gemini。
 
-> 本说明按 3.2.2 的界面编写，接入路径基于已实测的 Gemini Mac 1.150.3.1601。Gemini 升级后菜单文字可能不同，按相同层级寻找。
+> 本说明按 3.2.3 的界面编写，接入路径基于已实测的 Gemini Mac 1.150.3.1601。Gemini 升级后菜单文字可能不同，按相同层级寻找。
 
 ## 目录
 
