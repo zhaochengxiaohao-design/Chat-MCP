@@ -65,10 +65,9 @@
 | --- | --- | --- |
 | [ChatGPT 使用说明](docs/SETUP.zh-CN.md) | 日常使用者 | 从安装到验收的逐步教程、上限、提示词模板、故障排查 |
 | [Gemini 使用说明](docs/GEMINI.zh-CN.md) | 日常使用者 | 接入 Gemini 的逐步教程、权限处理、排错 |
-| [迁移说明](docs/MIGRATION.zh-CN.md) | 从合并版升级的人 | 两个独立程序的迁移步骤与回退 |
 | [访问范围与数据](docs/SECURITY.md) | 想弄清边界的人 | 授权模型、写入时间线、密钥与数据位置、不能防什么 |
 | [开发与构建](docs/DEVELOPMENT.md) | 开发者 | 环境、测试、分别构建两个 app、验证与发布 |
-| [验证记录](docs/VALIDATION.md) | 复核者 | 每个版本的测试与实测结果 |
+| [验证记录](docs/VALIDATION.md) | 复核者 | 当前版本的测试与实测结果 |
 
 ## 代码组织
 
